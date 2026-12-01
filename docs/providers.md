@@ -10,7 +10,7 @@
 | Key | `SpeechProviderProfile` | 一条服务连接：协议 `Kind`、预设 `Preset`、身份 `Vendor`、地址、模型列表、凭据引用 `CredentialId`、是否启用。同一服务同一时间只启用一个（`ProviderActivation`）。 |
 | 模型 | `SpeechModels.Current/Use/Listed` | 服务勾选的模型。豆包的「模型」是资源 ID（`ResourceId`），其他协议是 `Model`。 |
 | 音色 | `VoiceProfile` | 挂在服务上（`Vendor`），任一启用的 Key 都能合成。可选 `Model` = 固定模型。 |
-| 预设 | `ProviderCatalog` / `ProviderPreset` | 添加服务对话框的条目：分组、协议、地址/地域、Key 需求、模型、常用音色（可限定模型）、注意事项、链接。 |
+| 预设 | `ProviderCatalog` / `ProviderPreset` | 添加服务对话框的条目：分组、协议、地址/地域、Key 需求、模型、常用音色（可限定模型）、注意事项、链接。模型可覆盖服务默认的音色形态。 |
 
 **模型优先级**：音色固定的模型 > 联系人卡片选的模型（只接受服务勾选过的）> 服务默认模型。实现在 `MainWindow.Library.cs` 的 `SpeechFor` 与 `ContactProfile.ApplySpeechPreferences`。
 
@@ -29,6 +29,7 @@
 | `MiniMax` | minimax-cn、minimax-global | `POST /v1/t2a_v2`，Bearer；`model / text / stream=false / voice_setting / audio_setting / output_format=hex` | JSON：`data.audio` 十六进制；`base_resp.status_code` 判错 |
 | `DashScope` | aliyun | CosyVoice：`/api/v1/services/audio/tts/SpeechSynthesizer`；千问：`/api/v1/services/aigc/multimodal-generation/generation`；Bearer | JSON：`output.audio.url`，再下载（仅 `*.aliyuncs.com`，不带认证头，http 升 https） |
 | `Gemini` | gemini | `POST /v1beta/models/{model}:generateContent`，`x-goog-api-key`；`responseModalities=["AUDIO"]` + `prebuiltVoiceConfig.voiceName`，语气放 `speech_metadata.style` | JSON base64：WAV 直接用，裸 PCM 按 mimeType 采样率包成 WAV |
+| `MiMo` | mimo | `POST /v1/chat/completions`，`api-key`。`assistant` 消息带原文，`audio.voice` 放预置音色 ID 或参考录音的 Base64 数据 URI | JSON 中 `choices[0].message.audio.data` 的 WAV |
 | `EdgeTts` | edge | 不走 HTTP：交给 `EdgeSpeechHost`（常驻 `worker/edge_speak.py` + edge-tts） | MP3 |
 | `CustomHttp` | custom-http | 用户模板：请求头逐行、`{{key}}` 只在头里；请求体占位符 JSON 转义 | 直接音频，或 JSON 点路径 + base64 / hex / url |
 
@@ -37,7 +38,7 @@
 ## 3. 加一家新厂商
 
 1. **能走现有协议的**（大多数「OpenAI 兼容」厂商）：只在 `ProviderCatalog.All` 加一个预设——分组、`Kind`、地址、Key 页面、模型、常用音色（模型相关的写 `Models`）、注意事项。`ProviderCatalogTests` 会检查地址、链接、模型引用的一致性。
-2. **需要新协议的**：在 `SpeechProviderKind` **末尾**追加一个值（设置文件存的是数字，不能重排）；在工厂里补 `Label`、`DefaultEndpoint`、`Validate`、`RequiresCredential`、`BuildRequest`、`ReadAudioAsync` 的分支；在 `VendorAdapterTests` 用模拟 HTTP 写请求形状与返回解码的测试；再按第 1 步加预设。
+2. **需要新协议的**：在 `SpeechProviderKind` **末尾**追加一个值（设置文件存的是数字，不能重排）；在工厂里补 `Label`、`DefaultEndpoint`、`Validate`、`RequiresCredential`、`BuildRequestAsync`、`ReadAudioAsync` 的分支；在 `VendorAdapterTests` 用模拟 HTTP 写请求形状与返回解码的测试；再按第 1 步加预设。
 3. 在 `UserGuide.xaml.cs` 第 05 节（主流）或 06/07 节补一段用户说明：去哪拿 Key、填什么、音色在哪找、费用与注意事项。
 
 ## 4. 复用的外部项目
@@ -48,6 +49,7 @@
 
 ## 官方参考
 
+- [小米 MiMo 语音合成指南](https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5) · [小米 MiMo 接口参考](https://mimo.mi.com/docs/zh-CN/api/audio/tts-post)
 - [Fish TTS](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech) · [Fish 模型](https://docs.fish.audio/developer-guide/models-pricing/models-overview.md)
 - [OpenAI TTS](https://developers.openai.com/api/docs/guides/text-to-speech) · [OpenAI 弃用公告](https://developers.openai.com/api/docs/deprecations)
 - [ElevenLabs TTS](https://elevenlabs.io/docs/api-reference/text-to-speech/convert)

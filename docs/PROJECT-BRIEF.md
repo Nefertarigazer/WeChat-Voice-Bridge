@@ -16,7 +16,7 @@ Windows 桌面应用「微信语音桥」：读取本地微信加密数据库（
 | `src/VoiceBridge.Core` | 领域模型、更新清单/安装器/握手、词库规则、会话控制 |
 | `src/VoiceBridge.WeChat` | 微信会话绑定、数据目录定位、fixture/真实模式桥接 |
 | `src/VoiceBridge.Audio`、`VoiceBridge.FishAudio` | 音频播放；所有语音服务的协议适配（`SpeechProviderFactory.cs`，名字沿用早期的 Fish 项目） |
-| `src/VoiceBridge.Core/ProviderCatalog.cs`、`ServiceIdentity.cs` | 厂商目录（19 个入口）与「同一家」的判断规则，见 `docs/providers.md` |
+| `src/VoiceBridge.Core/ProviderCatalog.cs`、`ServiceIdentity.cs` | 厂商目录（20 个入口）与「同一家」的判断规则，见 `docs/providers.md` |
 | `worker/` | Python 端：密钥提取 `audited_wechat_keys.py`、`wechat_adapter.py`、`main.py`、词库/联系人索引等；`edge_speak.py` 是 Edge 免费朗读助手（依赖在 `worker\tts-deps`） |
 | `tests/python`、`tests/VoiceBridge.Tests` | Python unittest 与 C# xunit |
 | `scripts/` | 构建/测试/门禁/打包/快捷方式/源码断言 |
@@ -58,12 +58,13 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 6. **干完活自己 `git commit`**（用户采纳的 Muse 习惯）。仓库有 remote `origin = https://github.com/Nefertarigazer/WeChat-Voice-Bridge.git`，`master` 跟踪 `origin/master`。
 7. 用户偏好：中文交流；Muse 的恶作剧/吓唬内容要清掉，但**工作、发布、工程记录一律保留**。
 
-## 4. 当前版本与线上状态（2026-11-18，1.8.6 已上线）
+## 4. 当前版本与线上状态（2026-12-02，源码 1.9.0，线上 1.8.6）
 
 | 项 | 值 |
 | --- | --- |
 | 线上正式版 | **1.8.6**（发布单 `codex_20261118_222950_0b8caf`，`publishedAt=2026-11-18T22:04:12Z`，旧清单备份 `latest.json.bak-1.8.5`） |
-| 源码版本 | `Directory.Build.props` = **1.8.6**（程序集 `1.8.6.0`、`1.8.6+23bb762ab89b29ab969511622c93e61d4a2d4e73`）。1.8.6 ZIP `92,215,170` 字节 / `55333dc98734416dcfdc1f1e1db8302db22348e756b46fac3d55550bc3bea1c1`；Setup `67,136,609` 字节 / `aba5228041010db0cf5dc36af4ebd28dbdb9c27831caf95b73d6e0ba5d99792f` |
+| 源码版本 | `Directory.Build.props` = **1.9.0**。新增小米 MiMo 预置音色与参考录音克隆。 |
+| 1.8.6 ZIP / Setup | ZIP `92,215,170` 字节 / `55333dc98734416dcfdc1f1e1db8302db22348e756b46fac3d55550bc3bea1c1`；Setup `67,136,609` 字节 / `aba5228041010db0cf5dc36af4ebd28dbdb9c27831caf95b73d6e0ba5d99792f` |
 | 1.8.5 ZIP / Setup | `92,214,917` 字节 / `81a597d2c49182803f99f8319cb76efe1584208e40837c8d91a4d34530706bd6`；Setup `67,136,269` 字节 / `aa39c3dbcf4886f1c6d60a3a43a26af784b4c9117de67fed5ca5e8439e1b5074` |
 | 1.8.2 ZIP | 92,189,654 字节 / `a0d1aea0630d6a1e0ca41b75dd0aff8716bfe160613694e3de218c1b9d547ad6` |
 | 1.8.2 Setup | 67,121,939 字节 / `e9ec6ea486652499ca920aca4670e13daeb0af29056bcd203215f2fead96d6fb` |

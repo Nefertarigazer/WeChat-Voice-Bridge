@@ -14,6 +14,11 @@ internal static class ReleaseHistory
 {
     public static IReadOnlyList<ReleaseEntry> Entries { get; } = Array.AsReadOnly(new[]
     {
+        new ReleaseEntry("1.9.0", "小米 MiMo 语音合成与音色克隆", new[]
+        {
+            "新增小米 MiMo 语音服务，支持九种预置音色，也可以选择本地 MP3 或 WAV 参考录音创建克隆音色。",
+            "使用克隆音色时，每次合成都会把参考录音发送到小米 MiMo 云端。请保留音色所用的录音文件。"
+        }),
         new ReleaseEntry("1.8.6", "适配微信 4.2.0.53 与更新检查兼容", new[]
         {
             "真实微信模式的支持范围扩到微信 Windows 4.1.11 至 4.2.0.53，微信升到 4.2.0.53 也能直接用，不必等适配。",
