@@ -4,6 +4,14 @@
 
 ---
 
+## 1.9.0 · 节 7 提交 Muse 发布单（2026-12-02）
+
+- 发布前核对 WORKLOG、HANDOVER、干净工作区、GitHub 的 `master` 与本地 `897186e` 一致。重算 ZIP、Setup 哈希与大小，均符合台账。
+- 已通过 `muse-call.ps1` 提交发布单 `codex_20261202_005548_3c64d7`。客户端将 `publish-voicebridge` 映射为 `publish-release`，载荷同时包含 ZIP 与 Setup 以及中文说明。
+- 当前等待最终回执。下一节用同一请求号核对回执，独立核验公网清单、ZIP 和 Setup，再补记并推送发布结果。当前无已知阻塞。
+
+---
+
 ## 1.9.0 · 节 6 打包与出厂核验（2026-12-02）
 
 - 从已推送的源码 `1236dd8` 执行 `Publish.ps1` 和 `Build-Installer.ps1`。两道 Clean-payload 门禁均通过。本地发布目录 `artifacts/win-x64-v1.9.0` 含 1874 个文件、221,013,868 字节。程序文件版本 `1.9.0.0`，产品版本 `1.9.0+1236dd84ce50d5b2e8c01efadeb31bea85de5798`。
