@@ -391,6 +391,26 @@ public static class ProviderCatalog
         },
         new()
         {
+            Id = ServiceIdentity.MiMo, Label = "小米 MiMo", Category = PresetCategory.Mainstream, Kind = SpeechProviderKind.MiMo,
+            Summary = "MiMo 语音合成，支持九种官方预置音色",
+            Endpoints = [new(ServiceIdentity.MiMoOfficialEndpoint, "官方接口")],
+            KeyUrl = "https://platform.xiaomimimo.com/",
+            DocsUrl = "https://mimo.mi.com/docs/zh-CN/api/audio/tts-post",
+            VoicesUrl = "https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5",
+            Models = [new(SpeechModels.MiMoTts, "MiMo V2.5 TTS · 预置音色")],
+            VoiceLabel = "预置音色 ID",
+            Voices =
+            [
+                new("mimo_default", "MiMo 默认音色", [SpeechModels.MiMoTts]), new("冰糖", "冰糖", [SpeechModels.MiMoTts]),
+                new("茉莉", "茉莉", [SpeechModels.MiMoTts]), new("苏打", "苏打", [SpeechModels.MiMoTts]),
+                new("白桦", "白桦", [SpeechModels.MiMoTts]), new("Mia", "Mia", [SpeechModels.MiMoTts]),
+                new("Chloe", "Chloe", [SpeechModels.MiMoTts]), new("Milo", "Milo", [SpeechModels.MiMoTts]),
+                new("Dean", "Dean", [SpeechModels.MiMoTts])
+            ],
+            AudioFormat = "wav"
+        },
+        new()
+        {
             Id = "edge", Label = "微软 Edge 朗读（免费）", Category = PresetCategory.Mainstream, Kind = SpeechProviderKind.EdgeTts,
             Summary = "免费、无需 Key；非官方接口，可能随时失效",
             Key = KeyNeed.None,
@@ -503,6 +523,7 @@ public static class ProviderCatalog
             SpeechProviderKind.ElevenLabs => Find("elevenlabs")!,
             SpeechProviderKind.Gemini => Find("gemini")!,
             SpeechProviderKind.DashScope => Find("aliyun")!,
+            SpeechProviderKind.MiMo => Find(ServiceIdentity.MiMo)!,
             SpeechProviderKind.EdgeTts => Find("edge")!,
             SpeechProviderKind.CustomHttp => Find(CustomHttpId)!,
             SpeechProviderKind.MiniMax => Find(ServiceIdentity.NormalizeEndpoint(provider.Endpoint).Contains("minimax.io")

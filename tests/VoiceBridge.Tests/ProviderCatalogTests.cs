@@ -93,6 +93,23 @@ public sealed class ProviderCatalogTests
     }
 
     [Fact]
+    public void MiMoOffersTheOfficialModelAndAllPresetVoices()
+    {
+        var profile = new SpeechProviderProfile { Kind = SpeechProviderKind.MiMo };
+        var preset = ProviderCatalog.For(profile);
+        Assert.Contains(preset, ProviderCatalog.All);
+        Assert.Equal("mimo", ServiceIdentity.Of(profile));
+        Assert.Equal("小米 MiMo", preset.Label);
+        Assert.Equal(PresetCategory.Mainstream, preset.Category);
+        Assert.Equal(KeyNeed.Required, preset.Key);
+        Assert.Equal("https://api.xiaomimimo.com/v1/chat/completions", preset.DefaultEndpoint);
+        Assert.Equal("mimo-v2.5-tts", preset.DefaultModel);
+        Assert.Equal("wav", preset.AudioFormat);
+        Assert.Equal(new[] { "mimo_default", "冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean" },
+            preset.VoicesFor(preset.DefaultModel).Select(voice => voice.Id));
+    }
+
+    [Fact]
     public void OpenAiVoicesFollowTheModelTheyNeed()
     {
         var openai = ProviderCatalog.Find("openai")!;

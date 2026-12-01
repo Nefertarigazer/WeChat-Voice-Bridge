@@ -63,6 +63,7 @@ public sealed class SpeechProviderFactory : IDisposable
         SpeechProviderKind.MiniMax => "MiniMax",
         SpeechProviderKind.DashScope => "阿里云百炼",
         SpeechProviderKind.Gemini => "Google Gemini",
+        SpeechProviderKind.MiMo => "小米 MiMo",
         SpeechProviderKind.EdgeTts => "微软 Edge 朗读",
         SpeechProviderKind.CustomHttp => "自定义 HTTP 接口",
         _ => "未知语音接口"
@@ -78,6 +79,7 @@ public sealed class SpeechProviderFactory : IDisposable
         SpeechProviderKind.MiniMax => "https://api.minimax.cn/v1/t2a_v2",
         SpeechProviderKind.DashScope => "https://dashscope.aliyuncs.com",
         SpeechProviderKind.Gemini => "https://generativelanguage.googleapis.com",
+        SpeechProviderKind.MiMo => ServiceIdentity.MiMoOfficialEndpoint,
         _ => ""
     };
 
@@ -124,6 +126,10 @@ public sealed class SpeechProviderFactory : IDisposable
             case SpeechProviderKind.Fish:
                 if (endpoint.AbsoluteUri != ServiceIdentity.FishOfficialEndpoint && !endpoint.IsLoopback)
                     throw new BridgeException("Fish Audio 只连接官方接口，以免把 Fish 密钥发到别的地址；本机 fish-speech 服务请填写 127.0.0.1 地址。");
+                break;
+            case SpeechProviderKind.MiMo:
+                if (endpoint.AbsoluteUri != ServiceIdentity.MiMoOfficialEndpoint)
+                    throw new BridgeException("小米 MiMo 仅支持官方接口，请在语音服务中重新添加小米 MiMo。");
                 break;
             case SpeechProviderKind.ElevenLabs:
             case SpeechProviderKind.Gemini:
@@ -184,6 +190,11 @@ public sealed class SpeechProviderFactory : IDisposable
             case SpeechProviderKind.Doubao:
                 if (!Header(provider.ResourceId) || !string.IsNullOrEmpty(provider.AppId) && !Header(provider.AppId))
                     throw new BridgeException("豆包需要资源 ID；旧版控制台还需 App ID，请核对它们与音色的授权关系。");
+                break;
+            case SpeechProviderKind.MiMo:
+                var preset = ProviderCatalog.Find(ServiceIdentity.MiMo)!;
+                if (provider.Model != SpeechModels.MiMoTts || !preset.VoicesFor(provider.Model).Any(item => item.Id == voice.VoiceId))
+                    throw new BridgeException("请为小米 MiMo 选择预置音色及其合成模型。");
                 break;
             case SpeechProviderKind.AzureSpeech:
                 if (!Plain(voice.Language, 32))
@@ -441,6 +452,16 @@ public sealed class SpeechProviderFactory : IDisposable
                         }
                     });
                     break;
+                case SpeechProviderKind.MiMo:
+                    request.Headers.Add("api-key", key);
+                    request.Content = JsonContent.Create(new
+                    {
+                        model = provider.Model,
+                        messages = new[] { new { role = "assistant", content = text } },
+                        audio = new { format = "wav", voice = voice.VoiceId },
+                        stream = false
+                    });
+                    break;
                 case SpeechProviderKind.CustomHttp:
                     CustomTemplates.Apply(request, provider.Template!, key, text, voice.VoiceId, provider.Model, voice.Speed);
                     break;
@@ -468,6 +489,12 @@ public sealed class SpeechProviderFactory : IDisposable
                     break;
                 case SpeechProviderKind.Gemini:
                     audio = DecodeGemini(await Download(response.Content, MaxWireBytes, null, token));
+                    break;
+                case SpeechProviderKind.MiMo:
+                    var wire = await Download(response.Content, MaxWireBytes, null, token);
+                    var decoded = Convert.FromBase64String(CustomTemplates.Read(wire, "choices[0].message.audio.data"));
+                    if (decoded.Length > MaxAudioBytes) throw new BridgeException("语音 API 返回的内容过大。");
+                    audio = new(Wave(decoded), IsWave: true);
                     break;
                 case SpeechProviderKind.CustomHttp:
                     var template = provider.Template!;

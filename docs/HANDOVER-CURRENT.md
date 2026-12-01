@@ -8,7 +8,8 @@
 
 - 基线 `bfab056` 与 GitHub 一致。Release 0 警告、0 错误，.NET 355/355、Python 55/55、wx-multi 58/58，源码门禁通过。
 - 开发和构建在 OneDrive 外的可写检出进行。原检出保留本地任务单。
-- 续跑点在 `ProviderCatalog.cs` 与 `SpeechProviderFactory.cs`，先把预置音色接入目录和工厂，再接参考录音与现有音色编辑器。构建、模拟自测与出厂门禁完成后，按 2026-12-02 用户预批通过 Muse 发布。
+- MiMo 已进入语音服务目录，九种预置音色的非流式 WAV 合成适配已通过模拟测试。
+- 续跑点在 `ProviderCatalog.cs` 与 `SpeechProviderFactory.cs`，登记克隆模型与参考形态、读取本地录音并验证模拟请求。之后接音色编辑器。构建、模拟自测与出厂门禁完成后，按 2026-12-02 用户预批通过 Muse 发布。
 - 未验证项为使用真实 Key 的 MiMo 普通合成、克隆音质与延迟。
 
 ---
