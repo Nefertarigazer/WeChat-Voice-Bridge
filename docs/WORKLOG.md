@@ -4,6 +4,16 @@
 
 ---
 
+## 1.9.0 · 节 6 打包与出厂核验（2026-12-02）
+
+- 从已推送的源码 `1236dd8` 执行 `Publish.ps1` 和 `Build-Installer.ps1`。两道 Clean-payload 门禁均通过。本地发布目录 `artifacts/win-x64-v1.9.0` 含 1874 个文件、221,013,868 字节。程序文件版本 `1.9.0.0`，产品版本 `1.9.0+1236dd84ce50d5b2e8c01efadeb31bea85de5798`。
+- ZIP `WeChat-Voice-Bridge-V1.9.0-win-x64.zip` 为 93,495,045 字节，SHA-256 `a4874e637d9effef8da27afff2368153f833373725250f4f91a931f6c8cd16ae`。
+- Setup `WeChat-Voice-Bridge-V1.9.0-Setup.exe` 为 66,225,136 字节，SHA-256 `e8553b70e7f9357aaec3f3c7b17e527775e0e3189174963de07fb7077c4d0b7c`，版本资源为 1.9.0。
+- ZIP 逐项核对路径与长度，并重算程序、语音适配器和 worker 入口的包内哈希。相比 1.8.6 目录仅少了 119 个可再生成的 `.pyc` 文件。1.9.0 自带 Python 重新运行 fixture 套件，55/55 通过。
+- 下一节提交推送本条记录，核实工作区和远端后将 ZIP、Setup 与中文说明通过 `muse-call` 交 Muse。当前公网清单为 1.8.6。无阻塞，真实 Key、音质和延迟仍待实测。
+
+---
+
 ## 1.9.0 · 节 5 升版与全量离线回归（2026-12-02）
 
 - `Directory.Build.props` 升至 1.9.0。`ReleaseHistory.cs`、`UserGuide.xaml.cs`、`docs/user-guide.md`、`docs/providers.md` 和 `docs/PROJECT-BRIEF.md` 补齐用户说明、录音上传提示与当前版本。发布前核对公网仍为 1.8.6，清单六字段齐全。
