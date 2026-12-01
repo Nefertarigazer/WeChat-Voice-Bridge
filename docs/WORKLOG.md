@@ -4,6 +4,15 @@
 
 ---
 
+## 1.9.0 · 节 2 接入 MiMo 预置音色合成（2026-12-02）
+
+- 在 `SpeechProfiles.cs` 末尾追加 MiMo 协议类型，`ServiceIdentity.cs` 与 `ProviderCatalog.cs` 登记同厂商的 Key、官方端点、合成模型及九种预置音色。现有枚举值继续用于旧设置。
+- `SpeechProviderFactory.cs` 向官方端点发送非流式合成请求，用 `api-key` 请求头、`assistant` 原文和 WAV 输出。通过现有 JSON 路径读取及音频校验处理成功响应，沿用现有合成错误提示。
+- `VendorAdapterTests.cs`、`ProviderCatalogTests.cs` 覆盖目录、请求、响应、WAV 解码、HTTP 错误与畸形响应。语音适配、目录和两套旧配置迁移测试共 72/72 通过。
+- 下一节实现克隆模型的参考录音加载与请求，随后在音色编辑器开放文件选择。无阻塞。真实 MiMo Key、音质和延迟待实测。
+
+---
+
 ## 1.9.0 · 节 1 基线回归与小米接口核对（2026-12-02）
 
 - 从 GitHub 的 `bfab056` 检出 1.8.6 基线。本机 OneDrive 检出没有写权限，NuGet 无法在其中创建 `obj` 临时文件。后续构建与提交在 OneDrive 外的本地检出进行，源仓的本地任务单保留原位。

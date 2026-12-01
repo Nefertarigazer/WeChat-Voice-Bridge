@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using NAudio.Wave;
 using VoiceBridge.Core;
 using VoiceBridge.FishAudio;
 
@@ -23,6 +24,85 @@ public sealed class VendorAdapterTests
     {
         Id = "v", Name = "测试音色", ProviderId = "svc", VoiceId = id
     };
+
+    [Fact]
+    public async Task MiMoSendsTheOriginalAssistantTextAndReturnsPlayableWaveBytes()
+    {
+        const string text = "原文\n「你好」";
+        var wave = Wave();
+        wave[^2] = 42;
+        var handler = new Handler(async (request, token) =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://api.xiaomimimo.com/v1/chat/completions", request.RequestUri!.AbsoluteUri);
+            Assert.Equal("mimo-test-key", Assert.Single(request.Headers.GetValues("api-key")));
+            Assert.Null(request.Headers.Authorization);
+            Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+            using var json = JsonDocument.Parse(await request.Content.ReadAsStringAsync(token));
+            var root = json.RootElement;
+            Assert.Equal("mimo-v2.5-tts", root.GetProperty("model").GetString());
+            Assert.False(root.GetProperty("stream").GetBoolean());
+            var message = Assert.Single(root.GetProperty("messages").EnumerateArray());
+            Assert.Equal("assistant", message.GetProperty("role").GetString());
+            Assert.Equal(text, message.GetProperty("content").GetString());
+            var settings = root.GetProperty("audio");
+            Assert.Equal("wav", settings.GetProperty("format").GetString());
+            Assert.Equal("冰糖", settings.GetProperty("voice").GetString());
+            return MiMoAudio(wave);
+        });
+        using var factory = new SpeechProviderFactory(handler);
+        var speech = factory.Create(Service(SpeechProviderKind.MiMo, SpeechModels.MiMoTts),
+            Voice("冰糖") with { Instructions = "不应发送的指令" }, () => "mimo-test-key");
+
+        var firstAudio = 0;
+        var audio = await speech.SynthesizeAsync(text, () => firstAudio++, CancellationToken.None);
+
+        Assert.Equal(1, handler.Count);
+        Assert.Equal(1, firstAudio);
+        Assert.True(audio.IsWave);
+        Assert.Equal(wave, audio.Bytes);
+        using var stream = new MemoryStream(audio.Bytes, writable: false);
+        using var reader = new WaveFileReader(stream);
+        Assert.Equal(24000, reader.WaveFormat.SampleRate);
+        Assert.Equal(4, reader.Length);
+        var samples = new byte[4];
+        reader.ReadExactly(samples);
+        Assert.Equal(new byte[] { 0, 0, 42, 0 }, samples);
+    }
+
+    [Theory]
+    [InlineData(400, "{}", "拒绝请求")]
+    [InlineData(401, "{}", "拒绝密钥")]
+    [InlineData(429, "{}", "已限流")]
+    [InlineData(503, "{}", "HTTP 503")]
+    [InlineData(200, "{", "数据格式")]
+    [InlineData(200, "{\"choices\":[null]}", "音频字段")]
+    [InlineData(200, "{\"choices\":[{\"message\":{\"audio\":{\"data\":\"%%%\"}}}]}", "无效的音频编码")]
+    [InlineData(200, "{\"choices\":[{\"message\":{\"audio\":{\"data\":\"b2s=\"}}}]}", "未返回完整")]
+    public async Task MiMoFailuresUseTheSharedSpeechErrors(int status, string body, string message)
+    {
+        var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage((HttpStatusCode)status)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        }));
+        using var factory = new SpeechProviderFactory(handler);
+        var speech = factory.Create(Service(SpeechProviderKind.MiMo, SpeechModels.MiMoTts), Voice("mimo_default"), () => "mimo-test-key");
+
+        var error = await Assert.ThrowsAsync<BridgeException>(() =>
+            speech.SynthesizeAsync("你好", () => throw new InvalidOperationException("Invalid audio was announced."), CancellationToken.None));
+
+        Assert.Contains(message, error.Message);
+        Assert.Equal(1, handler.Count);
+    }
+
+    [Fact]
+    public void MiMoRequiresItsOwnEndpointAndAKey()
+    {
+        var profile = Service(SpeechProviderKind.MiMo, SpeechModels.MiMoTts);
+        Assert.Throws<BridgeException>(() => SpeechProviderFactory.ResolveEndpoint(profile with { Endpoint = "https://example.com/" }));
+        Assert.Throws<BridgeException>(() => SpeechProviderFactory.ValidateCredential(profile, ""));
+        Assert.Throws<BridgeException>(() => SpeechProviderFactory.Validate(profile, Voice("fish-model-id")));
+    }
 
     [Fact]
     public async Task ElevenLabsPutsTheVoiceInThePathAndTheKeyInItsOwnHeader()
@@ -295,6 +375,11 @@ public sealed class VendorAdapterTests
         foreach (var preset in ProviderCatalog.All)
             Assert.NotEqual("未知语音接口", SpeechProviderFactory.Label(preset.Kind));
     }
+
+    private static HttpResponseMessage MiMoAudio(byte[] bytes) => Json(new
+    {
+        choices = new[] { new { message = new { audio = new { data = Convert.ToBase64String(bytes) } } } }
+    });
 
     private static HttpResponseMessage Ok(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
     private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK)

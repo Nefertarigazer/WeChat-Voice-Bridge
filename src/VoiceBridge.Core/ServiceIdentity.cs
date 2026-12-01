@@ -18,6 +18,8 @@ public static class ServiceIdentity
     public const string OpenAi = "openai";
     public const string Azure = "azure";
     public const string Volcengine = "volcengine";
+    public const string MiMo = "mimo";
+    public const string MiMoOfficialEndpoint = "https://api.xiaomimimo.com/v1/chat/completions";
     public const string FishOfficialEndpoint = "https://api.fish.audio/v1/tts";
     public const string GptSoVitsDefaultEndpoint = "http://127.0.0.1:9880/tts";
 
@@ -32,8 +34,8 @@ public static class ServiceIdentity
         string.Equals(Of(a), Of(b), StringComparison.Ordinal);
 
     /// <summary>
-    /// Identity for a profile that carries no stored vendor: the four built-in
-    /// vendors by name, every other service by protocol plus normalized address.
+    /// Identity for a profile that carries no stored vendor. Known vendors can
+    /// use a fixed id; other services use the protocol and normalized address.
     /// </summary>
     public static string Derive(SpeechProviderProfile provider)
     {
@@ -46,6 +48,7 @@ public static class ServiceIdentity
                 ? OpenAi : "openai-compatible@" + address,
             SpeechProviderKind.AzureSpeech => Azure,
             SpeechProviderKind.Doubao => Volcengine,
+            SpeechProviderKind.MiMo => MiMo,
             SpeechProviderKind.GptSoVits => "gpt-sovits@" +
                 (address.Length == 0 ? NormalizeEndpoint(GptSoVitsDefaultEndpoint) : address),
             _ => address.Length == 0 ? KindName(provider.Kind) : KindName(provider.Kind) + "@" + address
@@ -115,6 +118,7 @@ public static class SpeechModels
 {
     public const string FishFree = "s2.1-pro-free";
     public const string FishDrama = "drama-3";
+    public const string MiMoTts = "mimo-v2.5-tts";
 
     public static string Current(SpeechProviderProfile provider) =>
         provider.Kind == SpeechProviderKind.Doubao ? provider.ResourceId : provider.Model;

@@ -7,7 +7,7 @@ namespace VoiceBridge.Core;
 public enum SpeechProviderKind
 {
     Fish, OpenAiCompatible, AzureSpeech, Doubao, GptSoVits,
-    ElevenLabs, MiniMax, DashScope, Gemini, EdgeTts, CustomHttp
+    ElevenLabs, MiniMax, DashScope, Gemini, EdgeTts, CustomHttp, MiMo
 }
 
 /// <summary>Non-secret connection settings. CredentialId refers to the user's secure credential store.</summary>
