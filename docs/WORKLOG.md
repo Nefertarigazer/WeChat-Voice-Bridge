@@ -1,6 +1,15 @@
-# 工作日志（按版本）
+﻿# 工作日志（按版本）
 
 记录本次会话中实际完成、构建与验证过的改动。用户可见的精简版在 `src/VoiceBridge.App/ReleaseHistory.cs`；接手说明见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)。
+
+---
+
+## 1.9.0 · 节 5 升版与全量离线回归（2026-12-02）
+
+- `Directory.Build.props` 升至 1.9.0。`ReleaseHistory.cs`、`UserGuide.xaml.cs`、`docs/user-guide.md`、`docs/providers.md` 和 `docs/PROJECT-BRIEF.md` 补齐用户说明、录音上传提示与当前版本。发布前核对公网仍为 1.8.6，清单六字段齐全。
+- `Test.ps1` Release 构建 0 警告、0 错误，.NET 371/371、Python 55/55，均 0 跳过。wx-multi 58/58，`Verify-Source.ps1` 通过。MiMo、设置、首页及版本门禁的离屏检查均通过。
+- 可选的 `-Benchmark` 在当前本机 VSTest 17.11.1 遇到 `System.Runtime.Serialization.Json` 装载错误，已在基线 `bfab056` 上重现同一故障。直接运行同一 fixture 基准方法，6 个场景、180 个样本全部通过。真实联网及扬声器用例留待实测，MiMo 测试全程使用假 Key 和模拟 HTTP。
+- 下一节运行 `Publish.ps1` 与 `Build-Installer.ps1`，记录产物 SHA-256 和字节数。无阻塞。真实 Key 下的 MiMo 合成、音质和延迟未验证。
 
 ---
 
