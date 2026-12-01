@@ -119,6 +119,7 @@ public static class SpeechModels
     public const string FishFree = "s2.1-pro-free";
     public const string FishDrama = "drama-3";
     public const string MiMoTts = "mimo-v2.5-tts";
+    public const string MiMoVoiceClone = "mimo-v2.5-tts-voiceclone";
 
     public static string Current(SpeechProviderProfile provider) =>
         provider.Kind == SpeechProviderKind.Doubao ? provider.ResourceId : provider.Model;

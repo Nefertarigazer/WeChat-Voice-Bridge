@@ -93,7 +93,7 @@ public sealed class ProviderCatalogTests
     }
 
     [Fact]
-    public void MiMoOffersTheOfficialModelAndAllPresetVoices()
+    public void MiMoOffersBothModelsAndAllPresetVoices()
     {
         var profile = new SpeechProviderProfile { Kind = SpeechProviderKind.MiMo };
         var preset = ProviderCatalog.For(profile);
@@ -104,6 +104,12 @@ public sealed class ProviderCatalogTests
         Assert.Equal(KeyNeed.Required, preset.Key);
         Assert.Equal("https://api.xiaomimimo.com/v1/chat/completions", preset.DefaultEndpoint);
         Assert.Equal("mimo-v2.5-tts", preset.DefaultModel);
+        Assert.Equal(new[] { "mimo-v2.5-tts", "mimo-v2.5-tts-voiceclone" }, preset.Models.Select(model => model.Id));
+        Assert.All(preset.Models, model => Assert.True(model.Checked));
+        Assert.Equal(VoiceForm.VoiceId, preset.VoiceFor(SpeechModels.MiMoTts));
+        Assert.Equal(VoiceForm.Reference, preset.VoiceFor(SpeechModels.MiMoVoiceClone));
+        Assert.Empty(preset.VoicesFor(SpeechModels.MiMoVoiceClone));
+        Assert.Equal(VoiceForm.Reference, ProviderCatalog.Find("gpt-sovits")!.VoiceFor(""));
         Assert.Equal("wav", preset.AudioFormat);
         Assert.Equal(new[] { "mimo_default", "冰糖", "茉莉", "苏打", "白桦", "Mia", "Chloe", "Milo", "Dean" },
             preset.VoicesFor(preset.DefaultModel).Select(voice => voice.Id));

@@ -169,7 +169,7 @@ public sealed class SpeechProviderFactory : IDisposable
                 !Plain(voice.PromptLanguage, 32) || !Plain(voice.Language, 32))
                 throw new BridgeException("GPT-SoVITS 音色需要有效的参考录音路径和语种；路径必须能被模型服务读取。");
         }
-        else if (!Plain(voice.VoiceId, 512))
+        else if (provider.Kind != SpeechProviderKind.MiMo && !Plain(voice.VoiceId, 512))
             throw new BridgeException("请填写该 API 对应的有效音色 ID。");
         switch (provider.Kind)
         {
@@ -193,7 +193,14 @@ public sealed class SpeechProviderFactory : IDisposable
                 break;
             case SpeechProviderKind.MiMo:
                 var preset = ProviderCatalog.Find(ServiceIdentity.MiMo)!;
-                if (provider.Model != SpeechModels.MiMoTts || !preset.VoicesFor(provider.Model).Any(item => item.Id == voice.VoiceId))
+                if (provider.Model == SpeechModels.MiMoVoiceClone)
+                {
+                    if (!Plain(voice.ReferenceAudioPath, 2048) || !Path.IsPathFullyQualified(voice.ReferenceAudioPath))
+                        throw new BridgeException("请选择一段本地 MP3 或 WAV 参考录音。");
+                    _ = MiMoReferenceMime(voice.ReferenceAudioPath);
+                }
+                else if (provider.Model != SpeechModels.MiMoTts ||
+                    !preset.VoicesFor(provider.Model).Any(item => item.Id == voice.VoiceId))
                     throw new BridgeException("请为小米 MiMo 选择预置音色及其合成模型。");
                 break;
             case SpeechProviderKind.AzureSpeech:
@@ -245,6 +252,13 @@ public sealed class SpeechProviderFactory : IDisposable
     private static bool ModelName(string value) => Plain(value, 128) && value.All(c => c is >= (char)33 and <= (char)126 && c is not ('?' or '#' or '\\'));
     private static bool EdgeVoice(string value) => Plain(value, 96) && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '-');
 
+    private static string MiMoReferenceMime(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".mp3" => "audio/mpeg",
+        ".wav" => "audio/wav",
+        _ => throw new BridgeException("小米 MiMo 的参考录音只支持 MP3 或 WAV。")
+    };
+
     public void Dispose()
     {
         if (disposed) return;
@@ -283,7 +297,7 @@ public sealed class SpeechProviderFactory : IDisposable
                 for (var attempt = 0; ; attempt++)
                 {
                     TimeSpan retry;
-                    using (var request = BuildRequest(endpoint, key, text))
+                    using (var request = await BuildRequestAsync(endpoint, key, text, deadline.Token))
                     using (var response = await owner.http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token))
                     {
                         if (response.IsSuccessStatusCode)
@@ -339,8 +353,10 @@ public sealed class SpeechProviderFactory : IDisposable
             return audio;
         }
 
-        private HttpRequestMessage BuildRequest(Uri endpoint, string key, string text)
+        private async Task<HttpRequestMessage> BuildRequestAsync(Uri endpoint, string key, string text, CancellationToken token)
         {
+            var mimoVoice = provider.Kind == SpeechProviderKind.MiMo && provider.Model == SpeechModels.MiMoVoiceClone
+                ? await ReadMiMoReferenceAsync(voice.ReferenceAudioPath, token) : voice.VoiceId;
             var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Headers.UserAgent.ParseAdd("WeChatVoiceBridge");
             switch (provider.Kind)
@@ -458,7 +474,7 @@ public sealed class SpeechProviderFactory : IDisposable
                     {
                         model = provider.Model,
                         messages = new[] { new { role = "assistant", content = text } },
-                        audio = new { format = "wav", voice = voice.VoiceId },
+                        audio = new { format = "wav", voice = mimoVoice },
                         stream = false
                     });
                     break;
@@ -470,6 +486,29 @@ public sealed class SpeechProviderFactory : IDisposable
                     throw new BridgeException("尚未支持该语音接口类型。");
             }
             return request;
+        }
+
+        private static async Task<string> ReadMiMoReferenceAsync(string path, CancellationToken token)
+        {
+            // MiMo limits the Base64 portion to 10 MB. Every three input bytes use four characters.
+            const int maxReferenceBytes = 10_000_000 / 4 * 3;
+            var mime = MiMoReferenceMime(path);
+            try
+            {
+                await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    bufferSize: 4096, useAsync: true);
+                var length = input.Length;
+                if (length == 0) throw new BridgeException("参考录音为空，请重新选择 MP3 或 WAV 文件。");
+                if (length > maxReferenceBytes)
+                    throw new BridgeException("参考录音太大，小米 MiMo 要求 Base64 编码后不超过 10 MB。");
+                var bytes = new byte[(int)length];
+                await input.ReadExactlyAsync(bytes, token);
+                return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                throw new BridgeException("无法读取参考录音，请检查文件是否还在，或到音色库重新选择。");
+            }
         }
 
         private async Task<AudioData> ReadAudioAsync(HttpResponseMessage response, Action firstAudio, CancellationToken token)

@@ -11,14 +11,18 @@ public enum VoiceForm
 {
     /// <summary>A voice id the vendor knows (built-in, cloned or designed).</summary>
     VoiceId,
-    /// <summary>A reference recording plus its transcript, for local zero-shot models.</summary>
+    /// <summary>A reference recording. Some models also use its transcript and language.</summary>
     Reference
 }
 
 public enum KeyNeed { Required, Optional, None }
 
 /// <summary>A model the service offers. <see cref="Checked"/> models are offered on the home page by default.</summary>
-public sealed record CatalogModel(string Id, string Label, string Note = "", bool Checked = true);
+public sealed record CatalogModel(string Id, string Label, string Note = "", bool Checked = true)
+{
+    /// <summary>Uses the provider's default voice form when unset.</summary>
+    public VoiceForm? Voice { get; init; }
+}
 
 /// <summary>
 /// A known voice. <see cref="Models"/> lists the models it works with; null means
@@ -88,6 +92,8 @@ public sealed record ProviderPreset
 
     public string ModelLabelOf(string model) =>
         Models.FirstOrDefault(item => item.Id == model)?.Label ?? model;
+
+    public VoiceForm VoiceFor(string model) => Models.FirstOrDefault(item => item.Id == model)?.Voice ?? Voice;
 
     public IEnumerable<CatalogVoice> VoicesFor(string model) => Voices.Where(item => item.WorksWith(model));
 }
@@ -392,12 +398,16 @@ public static class ProviderCatalog
         new()
         {
             Id = ServiceIdentity.MiMo, Label = "小米 MiMo", Category = PresetCategory.Mainstream, Kind = SpeechProviderKind.MiMo,
-            Summary = "MiMo 语音合成，支持九种官方预置音色",
+            Summary = "支持官方预置音色和参考录音克隆",
             Endpoints = [new(ServiceIdentity.MiMoOfficialEndpoint, "官方接口")],
             KeyUrl = "https://platform.xiaomimimo.com/",
             DocsUrl = "https://mimo.mi.com/docs/zh-CN/api/audio/tts-post",
             VoicesUrl = "https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5",
-            Models = [new(SpeechModels.MiMoTts, "MiMo V2.5 TTS · 预置音色")],
+            Models =
+            [
+                new(SpeechModels.MiMoTts, "MiMo V2.5 TTS · 预置音色"),
+                new(SpeechModels.MiMoVoiceClone, "MiMo V2.5 TTS · 音色克隆", "使用 MP3 或 WAV 参考录音") { Voice = VoiceForm.Reference }
+            ],
             VoiceLabel = "预置音色 ID",
             Voices =
             [
@@ -407,7 +417,8 @@ public static class ProviderCatalog
                 new("Chloe", "Chloe", [SpeechModels.MiMoTts]), new("Milo", "Milo", [SpeechModels.MiMoTts]),
                 new("Dean", "Dean", [SpeechModels.MiMoTts])
             ],
-            AudioFormat = "wav"
+            AudioFormat = "wav",
+            Notes = ["使用克隆音色时，每次合成都会把参考录音发送到小米 MiMo 云端。"]
         },
         new()
         {

@@ -71,6 +71,84 @@ public sealed class VendorAdapterTests
     }
 
     [Theory]
+    [InlineData(".mp3", "audio/mpeg")]
+    [InlineData(".WAV", "audio/wav")]
+    public async Task MiMoCloneSendsTheSelectedRecordingBytesOnEveryRequest(string extension, string mime)
+    {
+        var folder = Directory.CreateTempSubdirectory("wvb-mimo-");
+        var path = Path.Combine(folder.FullName, "参考录音" + extension);
+        try
+        {
+            var reference = mime == "audio/wav" ? Wave() : Mp3();
+            await File.WriteAllBytesAsync(path, reference);
+            var wave = Wave();
+            var handler = new Handler(async (request, token) =>
+            {
+                Assert.Equal("https://api.xiaomimimo.com/v1/chat/completions", request.RequestUri!.AbsoluteUri);
+                Assert.Equal("mimo-test-key", Assert.Single(request.Headers.GetValues("api-key")));
+                using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+                var root = json.RootElement;
+                Assert.Equal("mimo-v2.5-tts-voiceclone", root.GetProperty("model").GetString());
+                var settings = root.GetProperty("audio");
+                Assert.Equal("wav", settings.GetProperty("format").GetString());
+                Assert.Equal($"data:{mime};base64,{Convert.ToBase64String(reference)}", settings.GetProperty("voice").GetString());
+                return MiMoAudio(wave);
+            });
+            using var factory = new SpeechProviderFactory(handler);
+            var speech = factory.Create(Service(SpeechProviderKind.MiMo, SpeechModels.MiMoVoiceClone),
+                Voice("") with { ReferenceAudioPath = path }, () => "mimo-test-key");
+
+            var first = await speech.SynthesizeAsync("第一次", () => { }, CancellationToken.None);
+            reference[^1] = 7;
+            await File.WriteAllBytesAsync(path, reference);
+            var second = await speech.SynthesizeAsync("第二次", () => { }, CancellationToken.None);
+
+            Assert.Equal(2, handler.Count);
+            Assert.True(first.IsWave && second.IsWave);
+            Assert.Equal(wave, first.Bytes);
+            Assert.Equal(wave, second.Bytes);
+        }
+        finally
+        {
+            File.Delete(path);
+            folder.Delete();
+        }
+    }
+
+    [Theory]
+    [InlineData(-1, "无法读取")]
+    [InlineData(0, "为空")]
+    [InlineData(7_500_001, "录音太大")]
+    public async Task MiMoReportsLocalSampleErrorsBeforeSendingAnHttpRequest(int length, string message)
+    {
+        var folder = Directory.CreateTempSubdirectory("wvb-mimo-");
+        var path = Path.Combine(folder.FullName, "sample.wav");
+        try
+        {
+            if (length >= 0)
+            {
+                using var file = File.Create(path);
+                file.SetLength(length);
+            }
+            var handler = new Handler((_, _) => throw new InvalidOperationException("Unexpected HTTP request."));
+            using var factory = new SpeechProviderFactory(handler);
+            var speech = factory.Create(Service(SpeechProviderKind.MiMo, SpeechModels.MiMoVoiceClone),
+                Voice("") with { ReferenceAudioPath = path }, () => "mimo-test-key");
+
+            var error = await Assert.ThrowsAsync<BridgeException>(() =>
+                speech.SynthesizeAsync("你好", () => { }, CancellationToken.None));
+
+            Assert.Contains(message, error.Message);
+            Assert.Equal(0, handler.Count);
+        }
+        finally
+        {
+            File.Delete(path);
+            folder.Delete();
+        }
+    }
+
+    [Theory]
     [InlineData(400, "{}", "拒绝请求")]
     [InlineData(401, "{}", "拒绝密钥")]
     [InlineData(429, "{}", "已限流")]
@@ -102,6 +180,10 @@ public sealed class VendorAdapterTests
         Assert.Throws<BridgeException>(() => SpeechProviderFactory.ResolveEndpoint(profile with { Endpoint = "https://example.com/" }));
         Assert.Throws<BridgeException>(() => SpeechProviderFactory.ValidateCredential(profile, ""));
         Assert.Throws<BridgeException>(() => SpeechProviderFactory.Validate(profile, Voice("fish-model-id")));
+        var clone = profile with { Model = SpeechModels.MiMoVoiceClone };
+        Assert.Throws<BridgeException>(() => SpeechProviderFactory.Validate(clone, Voice("fish-model-id")));
+        Assert.Throws<BridgeException>(() => SpeechProviderFactory.Validate(clone,
+            Voice("") with { ReferenceAudioPath = Path.Combine(Path.GetTempPath(), "sample.flac") }));
     }
 
     [Fact]

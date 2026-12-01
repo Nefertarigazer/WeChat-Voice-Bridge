@@ -4,6 +4,15 @@
 
 ---
 
+## 1.9.0 · 节 3 接入 MiMo 参考录音克隆协议（2026-12-02）
+
+- `ProviderCatalog.cs` 给 `mimo-v2.5-tts-voiceclone` 登记参考录音形态，预置音色仅属于 `mimo-v2.5-tts`。`ServiceIdentity.cs` 记录模型 ID。
+- `SpeechProviderFactory.cs` 复用 `VoiceProfile.ReferenceAudioPath`。每次克隆合成前异步读取本地 MP3 或 WAV 文件，按小米指南在 `audio.voice` 发送带 MIME 前缀的 Base64。录音缺失、空白或编码后超过 10 MB 时提示原因。
+- `VendorAdapterTests.cs` 与 `ProviderCatalogTests.cs` 验证两种样本的请求数据、两次请求都带最新文件字节、录音错误时没有发送 HTTP。语音适配、目录和迁移测试共 77/77 通过。
+- 下一节在 `ProfileEditors.cs` 开放型号和参考录音选择，验证设置保存与音色库重绑定。无阻塞。真实 MiMo 合成仍待实测。
+
+---
+
 ## 1.9.0 · 节 2 接入 MiMo 预置音色合成（2026-12-02）
 
 - 在 `SpeechProfiles.cs` 末尾追加 MiMo 协议类型，`ServiceIdentity.cs` 与 `ProviderCatalog.cs` 登记同厂商的 Key、官方端点、合成模型及九种预置音色。现有枚举值继续用于旧设置。
