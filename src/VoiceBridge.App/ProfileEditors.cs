@@ -193,11 +193,13 @@ internal abstract class ProfileEditor : Window
         MinHeight = 64, MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         FontFamily = new("Consolas, Microsoft YaHei UI"), FontSize = 13
     };
-    protected void Field(string label, UIElement control)
+    protected TextBlock Field(string label, UIElement control)
     {
         var panel = target ?? Fields;
-        panel.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("FieldLabel"), Margin = new(0,12,0,5) });
+        var heading = new TextBlock { Text = label, Style = (Style)FindResource("FieldLabel"), Margin = new(0,12,0,5) };
+        panel.Children.Add(heading);
         panel.Children.Add(control);
+        return heading;
     }
     protected TextBlock Hint(string text)
     {
@@ -396,7 +398,8 @@ internal sealed class ProviderEditor : ProfileEditor
                 modelBoxes.Add((box, model.Id));
                 choices.Children.Add(box);
             }
-            Field(preset.ModelLabel + "（可多选，首页可按联系人切换）", choices);
+            var hint = preset.Kind == SpeechProviderKind.MiMo ? "（可多选，添加音色时选择）" : "（可多选，首页可按联系人切换）";
+            Field(preset.ModelLabel + hint, choices);
         }
         var custom = listed.Where(item => preset.Models.All(model => model.Id != item)).ToArray();
         extraModels = new TextBox { Text = string.Join(", ", custom), MaxLength = 2048 };
@@ -482,7 +485,7 @@ internal sealed class ProviderEditor : ProfileEditor
             .Concat(extraModels.Text.Split(new[] { ',', '，', '\n', '\r' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
             .Distinct(StringComparer.Ordinal).ToArray();
         var needsModel = preset.Kind is SpeechProviderKind.OpenAiCompatible or SpeechProviderKind.ElevenLabs or SpeechProviderKind.MiniMax
-            or SpeechProviderKind.DashScope or SpeechProviderKind.Gemini or SpeechProviderKind.Doubao
+            or SpeechProviderKind.DashScope or SpeechProviderKind.Gemini or SpeechProviderKind.Doubao or SpeechProviderKind.MiMo
             || preset.Kind == SpeechProviderKind.Fish && preset.Models.Length > 0;
         if (needsModel && models.Length == 0) throw new BridgeException("请至少选择或填写一个" + preset.ModelLabel + "。");
         var current = original is null ? "" : SpeechModels.Current(original);
@@ -610,6 +613,12 @@ internal sealed class VoiceEditor : ProfileEditor
 
         string[] models = choice.Placeholder ? [] : ModelsOf(selected);
         pinned = new ComboBox { DisplayMemberPath = "Label", SelectedValuePath = "Id" };
+        if (preset.Kind == SpeechProviderKind.MiMo)
+        {
+            BuildMiMoVoiceFields(selected, models, same);
+            if (choice.Placeholder) Hint("原服务已删除。重新添加小米 MiMo 后即可使用这个音色。");
+            return;
+        }
         pinned.ItemsSource = new[] { new ModelChoice("", "不固定（跟随联系人与服务的模型）") }
             .Concat(models.Select(model => new ModelChoice(model, preset.ModelLabelOf(model)))).ToArray();
         pinned.SelectedValue = same && models.Contains(Result.Model) ? Result.Model : "";
@@ -673,6 +682,61 @@ internal sealed class VoiceEditor : ProfileEditor
             Hint("原服务已删除：仍可修改名称与音色 ID，保存后保持缺失样式；补上同厂商服务会自动恢复可用。");
     }
 
+    private void BuildMiMoVoiceFields(SpeechProviderProfile service, string[] models, bool same)
+    {
+        var choices = preset.Models.Where(model => models.Contains(model.Id) || same && Result.Model == model.Id)
+            .Select(model => new ModelChoice(model.Id, model.Label)).ToArray();
+        pinned.ItemsSource = choices;
+        pinned.SelectedValue = same && Result.Model.Length > 0 ? Result.Model : SpeechModels.Current(service);
+        if (pinned.SelectedIndex < 0) pinned.SelectedIndex = 0;
+        pinned.IsEnabled = choices.Length > 1;
+        Field("合成模型", pinned);
+
+        var suggestions = new ComboBox
+        {
+            ItemsSource = preset.VoicesFor(SpeechModels.MiMoTts).ToArray(),
+            DisplayMemberPath = nameof(CatalogVoice.Label), SelectedValuePath = nameof(CatalogVoice.Id)
+        };
+        suggestions.SelectedValue = voiceId.Text;
+        if (suggestions.SelectedIndex < 0) suggestions.SelectedIndex = 0;
+        voiceId.Text = suggestions.SelectedValue as string ?? "";
+        suggestions.SelectionChanged += (_, _) =>
+        {
+            if (suggestions.SelectedItem is not CatalogVoice picked) return;
+            voiceId.Text = picked.Id;
+            if (string.IsNullOrWhiteSpace(name.Text)) name.Text = picked.Label;
+        };
+        var heading = Field("预置音色", suggestions);
+
+        audioPath.IsReadOnly = true;
+        var browse = new Button { Content = "选择文件", MinWidth = 90, Margin = new(8,0,0,0),
+            Style = (Style)FindResource("SecondaryButton") };
+        browse.Click += (_, _) =>
+        {
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "选择参考录音", Filter = "音频文件 (*.mp3;*.wav)|*.mp3;*.wav", CheckFileExists = true
+            };
+            if (picker.ShowDialog(this) == true) audioPath.Text = picker.FileName;
+        };
+        var referencePicker = new DockPanel();
+        DockPanel.SetDock(browse, Dock.Right);
+        referencePicker.Children.Add(browse);
+        referencePicker.Children.Add(audioPath);
+        Fields.Children.Add(referencePicker);
+        var privacy = Hint("使用这个音色时，每次合成都将参考录音发送到小米 MiMo 云端。请保留原录音文件。");
+
+        void ShowForm()
+        {
+            var reference = preset.VoiceFor(pinned.SelectedValue as string ?? "") == VoiceForm.Reference;
+            heading.Text = reference ? "参考录音（MP3 或 WAV）" : "预置音色";
+            suggestions.Visibility = reference ? Visibility.Collapsed : Visibility.Visible;
+            referencePicker.Visibility = privacy.Visibility = reference ? Visibility.Visible : Visibility.Collapsed;
+        }
+        pinned.SelectionChanged += (_, _) => ShowForm();
+        ShowForm();
+    }
+
     /// <summary>Say so when a known voice is paired with a model it does not work with. It is a warning, not a block.</summary>
     private void CheckCompatibility()
     {
@@ -696,13 +760,17 @@ internal sealed class VoiceEditor : ProfileEditor
         if (selected.Kind == SpeechProviderKind.AzureSpeech && locale == "zh-CN")
         { var parts = voiceId.Text.Split('-'); if (parts.Length >= 3) locale = parts[0] + "-" + parts[1]; }
         var id = voiceId.Text.Trim();
-        var model = pinned.SelectedValue as string ?? "";
+        var model = choice.Placeholder ? Result.Model : pinned.SelectedValue as string ?? "";
+        var voiceForm = preset.VoiceFor(model);
+        var mimo = selected.Kind == SpeechProviderKind.MiMo;
         var candidate = Result with { Name = name.Text.Trim(),
             ProviderId = choice.Placeholder ? Result.ProviderId : selected.Id,
             ProviderKind = choice.Placeholder ? Result.ProviderKind : selected.Kind,
             Vendor = choice.Placeholder ? Result.Vendor : ServiceIdentity.Of(selected),
-            Model = choice.Placeholder ? Result.Model : model,
-            VoiceId = id, Language = locale, ReferenceAudioPath = audioPath.Text.Trim(),
+            Model = model,
+            VoiceId = mimo && voiceForm == VoiceForm.Reference ? "" : id,
+            Language = locale,
+            ReferenceAudioPath = mimo && voiceForm == VoiceForm.VoiceId ? "" : audioPath.Text.Trim(),
             ReferenceText = referenceText.Text.Trim(), PromptLanguage = promptLanguage.Text.Trim(),
             Instructions = selected.Kind is SpeechProviderKind.OpenAiCompatible or SpeechProviderKind.Gemini or SpeechProviderKind.DashScope
                 ? instructions.Text.Trim() : "",
@@ -711,7 +779,8 @@ internal sealed class VoiceEditor : ProfileEditor
         {
             // No live connection to validate against; keep the old binding as-is.
             // SpeechFor() still refuses to synthesize until a key is available.
-            if (string.IsNullOrWhiteSpace(id) && preset.Voice == VoiceForm.VoiceId) throw new BridgeException("请填写音色 ID。");
+            if (string.IsNullOrWhiteSpace(candidate.VoiceId) && voiceForm == VoiceForm.VoiceId)
+                throw new BridgeException("请填写音色 ID。");
         }
         else SpeechProviderFactory.Validate(SpeechModels.Use(selected with { Enabled = true }, model), candidate);
         Result = candidate;

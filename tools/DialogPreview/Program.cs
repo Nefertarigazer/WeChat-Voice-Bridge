@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -42,6 +43,9 @@ if (appSettings) args = args[1..];
 // --app-home measures and renders the Home page across contact counts & message volumes.
 var appHome = args.Length > 0 && args[0] == "--app-home";
 if (appHome) args = args[1..];
+// --mimo-voices saves and reloads MiMo entries in memory using the real editors.
+var mimoVoices = args.Length > 0 && args[0] == "--mimo-voices";
+if (mimoVoices) args = args[1..];
 var output = Path.GetFullPath(args.Length > 0 ? args[0] : "dialog-preview");
 var versions = args.Length > 1 ? args[1..] : ["1.6.0"];
 Directory.CreateDirectory(output);
@@ -103,6 +107,7 @@ var thread = new Thread(() =>
         {
             if (appSettings) RenderAppSettings();
             else if (appHome) RenderAppHome();
+            else if (mimoVoices) PreviewMiMoVoices(owner);
             else if (gate) Gates(owner);
             else
             {
@@ -124,6 +129,93 @@ thread.Start();
 thread.Join();
 Console.WriteLine(failures == 0 ? "ALL PASS" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
+
+void PreviewMiMoVoices(Window owner)
+{
+    void Click(ProfileEditor editor, string caption)
+    {
+        var button = Descendants(editor).OfType<Button>().Single(item => Equals(item.Content, caption));
+        button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        editor.UpdateLayout();
+    }
+
+    void SaveDialog(ProfileEditor editor, Action edit)
+    {
+        editor.Owner = owner;
+        editor.ShowActivated = false;
+        editor.Opacity = 0;
+        editor.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try { edit(); }
+            catch (Exception error) { Check(false, $"[MiMo] {editor.Title} failed: {error.Message}"); }
+            finally { if (editor.IsVisible) editor.Close(); }
+        }));
+        Check(editor.ShowDialog() == true, $"[MiMo] saved {editor.Title}");
+    }
+
+    var serviceEditor = new ProviderEditor(null);
+    SaveDialog(serviceEditor, () =>
+    {
+        var list = Descendants(serviceEditor).OfType<ListBox>().Single();
+        list.SelectedItem = list.Items.OfType<PresetChoice>().Single(item => item.Preset.Id == ServiceIdentity.MiMo);
+        Click(serviceEditor, "下一步");
+        Descendants(serviceEditor).OfType<PasswordBox>().Single().Password = "mimo-test-key";
+        Click(serviceEditor, "保存");
+    });
+    var provider = serviceEditor.Result;
+    Check(provider.Kind == SpeechProviderKind.MiMo && provider.Model == SpeechModels.MiMoTts &&
+          SpeechModels.Listed(provider).Contains(SpeechModels.MiMoVoiceClone), "[MiMo] both models available after adding the service");
+
+    var presetEditor = new VoiceEditor(null, [provider]);
+    SaveDialog(presetEditor, () =>
+    {
+        Click(presetEditor, "下一步");
+        var presets = Descendants(presetEditor).OfType<ComboBox>().Single(box => box.Items.OfType<CatalogVoice>().Any());
+        Check(Equals(presets.SelectedValue, "mimo_default"), "[MiMo] default preset selected");
+        presets.SelectedValue = "冰糖";
+        Click(presetEditor, "保存");
+    });
+    Check(presetEditor.Result.VoiceId == "冰糖" && presetEditor.Result.Model == SpeechModels.MiMoTts,
+        "[MiMo] preset id and matching model stored");
+
+    var reference = Path.Combine(Path.GetTempPath(), "fake-mimo-reference.wav");
+    var cloneEditor = new VoiceEditor(null, [provider]);
+    SaveDialog(cloneEditor, () =>
+    {
+        Click(cloneEditor, "下一步");
+        var models = Descendants(cloneEditor).OfType<ComboBox>().Single(box => box.Items.OfType<ModelChoice>().Any());
+        models.SelectedValue = SpeechModels.MiMoVoiceClone;
+        cloneEditor.UpdateLayout();
+        var controls = Descendants(cloneEditor).OfType<FrameworkElement>().Where(item => item.IsVisible).ToArray();
+        Check(controls.OfType<Button>().Any(button => Equals(button.Content, "选择文件")) &&
+              !controls.OfType<ComboBox>().Any(box => box.Items.OfType<CatalogVoice>().Any()),
+            "[MiMo] selecting clone shows the file picker in place of presets");
+        Check(controls.OfType<TextBlock>().Any(block => block.Text.Contains("每次合成都将参考录音发送")),
+            "[MiMo] clone shows the cloud upload notice");
+        var inputs = controls.OfType<TextBox>().ToArray();
+        inputs.Single(box => !box.IsReadOnly).Text = "测试克隆音色";
+        // Simulate the path returned by the native file dialog.
+        inputs.Single(box => box.IsReadOnly).Text = reference;
+        Click(cloneEditor, "保存");
+    });
+    var clone = cloneEditor.Result;
+    Check(clone.Model == SpeechModels.MiMoVoiceClone && clone.VoiceId == "" && clone.ReferenceAudioPath == reference,
+        "[MiMo] clone stored with its pinned model and local path");
+
+    var settings = new LocalSettings { Providers = [provider], VoiceLibrary = [presetEditor.Result, clone] };
+    var json = JsonSerializer.Serialize(settings);
+    var restored = JsonSerializer.Deserialize<LocalSettings>(json)!;
+    Check(restored.VoiceLibrary[1] == clone && !json.Contains("mimo-test-key", StringComparison.Ordinal),
+        "[MiMo] settings round-trip preserves the clone and excludes the credential");
+    var main = new MainWindow(restored) { ShowActivated = false, Opacity = 0 };
+    main.Show();
+    try
+    {
+        main.TestVoiceBox.SelectedValue = clone.Id;
+        Check(Equals(main.TestVoiceBox.SelectedValue, clone.Id), "[MiMo] restored clone is selectable for preview");
+    }
+    finally { main.Close(); }
+}
 
 // The 使用说明 page at the main window's content width (660 DIP) on the page background.
 void Guide()
