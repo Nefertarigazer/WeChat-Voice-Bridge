@@ -1,8 +1,17 @@
-# 微信语音桥 · 当前交接（2026-11-18，源码与线上均为 v1.8.6，已适配微信 4.2.0.53）
+# 微信语音桥 · 当前交接（2026-12-02，开发 v1.9.0，线上 v1.8.6）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
+
+## 1.9.0 · 小米 MiMo 语音合成与音色克隆（开发中）
+
+- 基线 `bfab056` 与 GitHub 一致。Release 0 警告、0 错误，.NET 355/355、Python 55/55、wx-multi 58/58，源码门禁通过。
+- 开发和构建在 OneDrive 外的可写检出进行。原检出保留本地任务单。
+- 续跑点在 `ProviderCatalog.cs` 与 `SpeechProviderFactory.cs`，先把预置音色接入目录和工厂，再接参考录音与现有音色编辑器。构建、模拟自测与出厂门禁完成后，按 2026-12-02 用户预批通过 Muse 发布。
+- 未验证项为使用真实 Key 的 MiMo 普通合成、克隆音质与延迟。
+
+---
 
 ## 1.8.6 · 适配微信 Windows 4.2.0.53 与启动门禁竞态修复（2026-11-18，已上线，公网复核通过）
 
