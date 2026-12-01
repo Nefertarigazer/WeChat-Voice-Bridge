@@ -1,6 +1,15 @@
-﻿# 工作日志（按版本）
+# 工作日志（按版本）
 
 记录本次会话中实际完成、构建与验证过的改动。用户可见的精简版在 `src/VoiceBridge.App/ReleaseHistory.cs`；接手说明见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)。
+
+---
+
+## 1.9.0 · 节 1 基线回归与小米接口核对（2026-12-02）
+
+- 从 GitHub 的 `bfab056` 检出 1.8.6 基线。本机 OneDrive 检出没有写权限，NuGet 无法在其中创建 `obj` 临时文件。后续构建与提交在 OneDrive 外的本地检出进行，源仓的本地任务单保留原位。
+- 基线 Release 构建 0 警告、0 错误，.NET 355/355，Python 55/55（使用带 SQLCipher 的 Python 3.12，0 跳过），wx-multi 58/58，`Verify-Source.ps1` 通过。最初用通用 Python 运行时跳过的 42 项已补跑通过。
+- 核对[小米语音合成指南](https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5)与[接口参考](https://mimo.mi.com/docs/zh-CN/api/audio/tts-post)。合成原文放在 `assistant` 消息，克隆样本的 Base64 数据需要加上音频 MIME 前缀，编码部分上限 10 MB。应用沿用音色库的参考录音路径。
+- 本节记录在 WORKLOG 与 HANDOVER。下一节实现目录及普通合成适配，再接入参考录音与音色编辑。开发无外部阻塞，云端合成效果待将来用真实 Key 验证。
 
 ---
 
