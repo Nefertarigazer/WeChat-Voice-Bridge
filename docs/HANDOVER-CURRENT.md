@@ -4,14 +4,15 @@
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
-## 1.9.0 · 小米 MiMo 语音合成与音色克隆（自测通过，待打包）
+## 1.9.0 · 小米 MiMo 语音合成与音色克隆（打包完成，待 Muse 发布）
 
 - 基线 `bfab056` 与 GitHub 一致。Release 0 警告、0 错误，.NET 355/355、Python 55/55、wx-multi 58/58，源码门禁通过。
 - 开发和构建在 OneDrive 外的可写检出进行。原检出保留本地任务单。
 - MiMo 已进入语音服务目录。九种预置音色与参考录音克隆的非流式 WAV 合成已通过模拟测试。克隆每次从音色保存的路径读取 MP3 或 WAV，发送带 MIME 前缀的 Base64 数据。
 - 音色编辑器支持选择模型、预置音色及本地录音。离屏验证了实际编辑器保存、设置序列化、恢复并选中克隆音色。
 - 源码已升到 1.9.0。Release 0 警告、0 错误，.NET 371/371、Python 55/55、wx-multi 58/58，源码门禁和离屏自测通过。可选 fixture 基准直接运行通过，VSTest 包装器的装载错误在基线可重现。
-- 续跑点为 `scripts/Publish.ps1` 与 `scripts/Build-Installer.ps1`。打包并核对两件产物后，按 2026-12-02 用户预批通过 Muse 发布。音色设计另需必填描述和编辑表单，留待后续。
+- ZIP 与 Setup 已从 `1236dd8` 打包，双门禁通过。ZIP 93,495,045 字节 / `a4874e637d9effef8da27afff2368153f833373725250f4f91a931f6c8cd16ae`；Setup 66,225,136 字节 / `e8553b70e7f9357aaec3f3c7b17e527775e0e3189174963de07fb7077c4d0b7c`。两包位于可写检出的 `artifacts/`。
+- 续跑点为核对工作区与远端 HEAD 后通过 `muse-call -Type publish-voicebridge` 提交两包，并等待最终回执。公网仍为 1.8.6。音色设计另需必填描述和编辑表单，留待后续。
 - 未验证项为使用真实 Key 的 MiMo 普通合成、克隆音质与延迟。
 
 ---
