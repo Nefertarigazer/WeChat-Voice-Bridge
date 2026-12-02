@@ -71,7 +71,7 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 | 1.8.2 Setup | 67,121,939 字节 / `e9ec6ea486652499ca920aca4670e13daeb0af29056bcd203215f2fead96d6fb` |
 | 1.8.1 ZIP | 92,189,272 字节 / `ca2b07fea5d8d619bd12b5412fad315d29536ec60d1fac5af775e2b92e24fbd0` |
 | 1.8.1 Setup | 67,121,299 字节 / `d8ce0b7c61edcfffe09a0b44d6d1e1be2a9321f7055c268070ffa9b4b4025ef2` |
-| 公网复核 | 清单 HTTP 200，严格六字段，中文说明完整。ZIP 与 Setup HEAD 200，完整下载重算的 SHA-256 和大小均一致。官网首页下载链接待同步。 |
+| 公网复核 | 清单 HTTP 200，严格六字段，中文说明完整。ZIP 与 Setup HEAD 200，完整下载重算的 SHA-256 和大小均一致。官网首页下载链接已同步为 1.9.0。 |
 | 桌面快捷方式 | `D:\OneDrive\桌面\微信语音桥.lnk` → `artifacts\win-x64-v1.4.7-r3\WeChatVoiceBridge.exe`，**仍刻意保持 1.4.7**，让线上版本严格大于桌面版，用户能亲自点一次更新实测 |
 | 上一版 1.8.0 ZIP | 92,188,901 字节 / `3548a75646c6fc05bef293426e43b3cfc444681e1eb0a0e5422ac8776d55bb10`（发布单 `codex_20261112_020446_0bf7a9`） |
 | 上一版 1.8.0 Setup | 67,120,906 字节 / `de8532a06f1015e94ea6f1d7255694b8ffa922abc5cd3b19278d003c857cb551` |

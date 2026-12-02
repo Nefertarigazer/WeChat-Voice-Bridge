@@ -12,7 +12,8 @@
 - 源码已升到 1.9.0。Release 0 警告、0 错误，.NET 371/371、Python 55/55、wx-multi 58/58，源码门禁和离屏自测通过。可选 fixture 基准直接运行通过，VSTest 包装器的装载错误在基线可重现。
 - ZIP 与 Setup 已从 `1236dd8` 打包，双门禁通过。ZIP 93,495,045 字节 / `a4874e637d9effef8da27afff2368153f833373725250f4f91a931f6c8cd16ae`；Setup 66,225,136 字节 / `e8553b70e7f9357aaec3f3c7b17e527775e0e3189174963de07fb7077c4d0b7c`。两包位于可写检出的 `artifacts/`。
 - Muse 用 PC 工具目录的 `release-staging/voicebridge-1.9.0` 发布，两包与台账一致。发布单 `codex_20261202_010253_917e39` 最终 `ok`，`publishedAt=2026-12-02T00:06:00Z`。独立确认更新清单 200 且恰好六字段，ZIP 与 Setup HEAD 200，完整下载后 SHA-256 与大小均一致。
-- 续跑点为推送发布记录并带 commit 号回复 Muse，复核官网首页的两个链接。当前首页仍是 1.8.6，应用内更新和 README 直接下载已指向 1.9.0。音色设计留待后续。
+- 发布记录提交 `042cfeb3fddba2456c5be94e5dc9bce6ffd663d3` 已推送并通过 `muse-call` 确认。Muse 确认单 `codex_20261202_010833_a5507d` 最终 `ok`。已独立确认官网首页、README 及应用内更新均指向 1.9.0，发布流程完成。
+- 后续可用真实 Key 核验 MiMo 和评估音色设计。
 - 未验证项为使用真实 Key 的 MiMo 普通合成、克隆音质与延迟。
 
 ---
