@@ -11,13 +11,13 @@ using VoiceBridge.Core;
 using VoiceBridge.FishAudio;
 using VoiceBridge.WeChat;
 
-if (args is ["diagnostics"] or ["diagnostics", _])
+if (args is ["diagnostics"] or ["diagnostics", _] or ["diagnostics", "fade", _])
 {
-    await PlaybackDiagnostics.RunAsync(args.Length > 1 ? args[1] : null);
+    await PlaybackDiagnostics.RunAsync(args.ElementAtOrDefault(1), args.ElementAtOrDefault(2));
     return;
 }
 if (args.Length < 4 || !int.TryParse(args[3], out var trials) || trials < 1)
-    throw new ArgumentException("Usage: AudioBenchmark voice.wav voice.mp3 text.txt trials [cpu|edge], or diagnostics");
+    throw new ArgumentException("Usage: AudioBenchmark voice.wav voice.mp3 text.txt trials [cpu|cpu-pcm|edge], or diagnostics [fade|route|resources]");
 
 var wave = File.ReadAllBytes(args[0]);
 var text = File.ReadAllText(args[2]).Trim();
@@ -29,7 +29,7 @@ var pcm = new byte[waveReader.Length];
 waveReader.ReadExactly(pcm);
 
 var mode = args.Length > 4 ? args[4] : "";
-var cpu = mode == "cpu";
+var cpu = mode is "cpu" or "cpu-pcm";
 var online = mode == "edge";
 var volume = cpu ? 0.01f : 0.06f;
 var player = new WindowsPlayer("", volume);
@@ -71,7 +71,7 @@ for (var i = 0; i <= trials;)
     AudioData audio;
     try
     {
-        audio = cpu ? new AudioData(wave, IsWave: true)
+        audio = cpu ? (mode == "cpu-pcm" ? new AudioData([], Pcm: FeedPcmAsync) : new AudioData(wave, IsWave: true))
             : await speech.SynthesizeAsync(text, () => firstResponse = Elapsed(), token);
         await player.PlayAsync(audio, play =>
         {
@@ -97,7 +97,7 @@ for (var i = 0; i <= trials;)
     var ttfa = firstOutput - (start * (1000.0 / Stopwatch.Frequency));
     var responseEnd = cpu ? double.NaN : online && audio.Pcm == null ? firstResponse :
         Stopwatch.GetElapsedTime(start, online ? edgeResponseEnd : fixture.ResponseEnd).TotalMilliseconds;
-    var format = cpu ? "wav" : online ? (audio.Pcm == null ? "edge-mp3" : "edge-pcm") : fixture.Format;
+    var format = cpu ? (audio.Pcm == null ? "wav" : "pcm") : online ? (audio.Pcm == null ? "edge-mp3" : "edge-pcm") : fixture.Format;
     if (!cpu && (ttfa is null || ttfa < 0))
         throw new InvalidOperationException("No non-silent sample from the benchmark process was captured.");
     process.Refresh();
@@ -106,6 +106,13 @@ for (var i = 0; i <= trials;)
     i++;
 
     double Elapsed() => Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+}
+
+async Task FeedPcmAsync(Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> consume, CancellationToken token)
+{
+    const int block = AudioData.PcmSampleRate * sizeof(short) * 40 / 1000;
+    for (var offset = 0; offset < pcm.Length; offset += block)
+        await consume(pcm.AsMemory(offset, Math.Min(block, pcm.Length - offset)), token);
 }
 
 internal static class ProcessCounters

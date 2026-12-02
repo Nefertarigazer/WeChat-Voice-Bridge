@@ -12,18 +12,19 @@ internal static class PlaybackDiagnostics
     private const int CaptureRate = 44100;
     private const int ToneHz = 490;
 
-    public static async Task RunAsync(string? check)
+    public static async Task RunAsync(string? check, string? endpointName)
     {
         if (!WindowsPlayer.UseNativeBackend) throw new InvalidOperationException("Select the native backend for diagnostics.");
-        if (check is null or "fade") await FadeAsync();
+        if (check is null or "fade") await FadeAsync(endpointName);
         if (check is null or "route") await RouteAsync();
         if (check is null or "resources") await ResourcesAsync();
     }
 
-    private static async Task FadeAsync()
+    private static async Task FadeAsync(string? endpointName)
     {
         using var enumerator = new MMDeviceEnumerator();
-        using var device = FindIdleEndpoint(enumerator) ?? throw new InvalidOperationException("No idle endpoint for the dedicated tone.");
+        using var device = FindIdleEndpoint(enumerator, endpointName)
+            ?? throw new InvalidOperationException("No matching idle endpoint for the dedicated tone.");
         using var capture = ProcessLoopback.OpenIdleEndpoint(device);
         using var captureStop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         var waveform = Task.Run(() => capture.ReadWaveform(captureStop.Token));
@@ -86,10 +87,11 @@ internal static class PlaybackDiagnostics
         }
     }
 
-    private static MMDevice? FindIdleEndpoint(MMDeviceEnumerator enumerator)
+    private static MMDevice? FindIdleEndpoint(MMDeviceEnumerator enumerator, string? endpointName)
     {
         using var system = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-        var candidates = WindowsPlayer.Devices().Where(device => device.Id.Length > 0)
+        var candidates = WindowsPlayer.Devices().Where(device => device.Id.Length > 0 &&
+            (endpointName is null || device.Name.Equals(endpointName, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(device => device.Id == system.ID);
         foreach (var candidate in candidates)
         {
