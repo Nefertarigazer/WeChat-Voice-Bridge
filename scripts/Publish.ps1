@@ -11,8 +11,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\VoiceBridge.App\VoiceBridge.App.csproj'
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 
+& (Join-Path $PSScriptRoot 'Verify-Source.ps1')
 & $Dotnet publish $project -c Release -r win-x64 --self-contained true -o $output
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed.' }
+if (!(Test-Path -LiteralPath (Join-Path $output 'AudioEngine.dll') -PathType Leaf)) {
+    throw 'Native x64 AudioEngine.dll is missing from the publish directory.'
+}
 
 $toolsRoot = Join-Path $root 'artifacts\build-tools'
 New-Item -Path $toolsRoot -ItemType Directory -Force | Out-Null

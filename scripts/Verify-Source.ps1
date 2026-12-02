@@ -10,18 +10,17 @@ try {
     finally { $ErrorActionPreference = $previousPreference }
     if ($checkExit -ne 0) { throw 'Whitespace check failed.' }
 
-    # The scan uses PowerShell's own matcher so it runs on a clean machine,
-    # without asking for ripgrep to be installed first. Cover every text file
-    # that can end up in a shipped build, not just C# and Python.
+    # Include native code, build definitions and executable test/tool sources.
     $scanRoots = @((Join-Path $root 'src'), (Join-Path $root 'worker'),
-        (Join-Path $root 'scripts'), (Join-Path $PSScriptRoot 'installer'))
+        (Join-Path $root 'scripts'), (Join-Path $root 'tools'), (Join-Path $root 'tests'))
     $sources = @(Get-ChildItem -Path $scanRoots -Recurse -File -Include `
-        *.cs, *.py, *.xaml, *.ps1, *.iss, *.isl, *.json, *.props, *.config, *.txt |
+        *.cs, *.csproj, *.c, *.cc, *.cpp, *.cxx, *.h, *.hh, *.hpp, *.inl, *.cmake,
+        *.py, *.xaml, *.ps1, *.iss, *.isl, *.json, *.props, *.targets, *.config, *.txt |
         Where-Object { $_.FullName -notmatch '[\\/](obj|bin)[\\/]' -and
-            $_.Name -ne 'Verify-Source.ps1' })  # the rule file quotes the forbidden words itself
+            $_.FullName -ne $PSCommandPath })  # the rule file quotes the forbidden words itself
     $sources += @(Get-Item -LiteralPath (Join-Path $root 'Directory.Build.props'))
 
-    $forbidden = 'WriteProcessMemory|CreateRemoteThread|SetWindowsHookEx|sk-fish-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9_-]{24,}'
+    $forbidden = 'WriteProcessMemory|CreateRemoteThread|SetWindowsHookEx|VirtualAllocEx|\bCreateProcessA\b|sk-fish-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9_-]{24,}'
     $findings = @($sources | Select-String -Pattern $forbidden |
         Select-Object -ExpandProperty Path -Unique)
     if ($findings) {
@@ -62,9 +61,12 @@ try {
             (($strayIds | ForEach-Object { Split-Path -Leaf $_ }) -join ', '))
     }
 
-    $readers = @($sources | Select-String -Pattern 'ReadProcessMemory' |
+    # These two test files hold a frozen excerpt and a synthetic API stub for its equivalence checks.
+    $fixtures = @((Join-Path $root 'tests\wx-multi\slice\audited_wechat_keys.py'),
+        (Join-Path $root 'tests\wx-multi\test_audited_wechat_keys.py'))
+    $readers = @($sources | Where-Object { $_.FullName -notin $fixtures } | Select-String -Pattern 'ReadProcessMemory' |
         Select-Object -ExpandProperty Path -Unique)
-    if ($readers.Count -ne 1 -or (Split-Path -Leaf $readers[0]) -ne 'audited_wechat_keys.py') {
+    if ($readers.Count -ne 1 -or $readers[0] -ne (Join-Path $root 'worker\audited_wechat_keys.py')) {
         throw 'ReadProcessMemory must remain scoped to the audited worker excerpt.'
     }
     Write-Output 'Static boundary and obvious-secret scan: PASS'

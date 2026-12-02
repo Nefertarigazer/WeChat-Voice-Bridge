@@ -41,7 +41,7 @@ if (-not (Test-Path $payload))
     throw "没有找到发布版目录：$payload。先运行 scripts\Publish.ps1。"
 }
 
-foreach ($requiredFile in @('WeChatVoiceBridge.exe', 'hostfxr.dll', 'PresentationFramework.dll',
+foreach ($requiredFile in @('WeChatVoiceBridge.exe', 'hostfxr.dll', 'PresentationFramework.dll', 'AudioEngine.dll',
     'runtime\python\python.exe', 'worker\main.py', 'worker\deps\sqlcipher3\_sqlite3.cp312-win_amd64.pyd'))
 {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf))

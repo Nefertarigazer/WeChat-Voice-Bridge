@@ -74,11 +74,15 @@ function Assert-CleanPayload {
     )
     $own = @(Get-OwnCredentialValues)
     $ownPatterns = @()
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $overlap = 512
     foreach ($value in $own) {
-        $ownPatterns += [regex]::Escape($value)
-        # A C# string literal lives in the assembly as UTF-16LE. Under a 1:1
-        # Latin-1 view of the bytes, that is each character followed by \x00.
-        $ownPatterns += (($value.ToCharArray() | ForEach-Object { [regex]::Escape([string]$_) + '\x00' }) -join '')
+        foreach ($encoding in @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode)) {
+            # Match both wire text and .NET string literals under a 1:1 byte view.
+            $byteText = $latin1.GetString($encoding.GetBytes($value))
+            $ownPatterns += [regex]::Escape($byteText)
+            $overlap = [Math]::Max($overlap, $byteText.Length - 1)
+        }
     }
     if ($own.Count -eq 0) {
         Write-Warning 'No local credential store found: the exact-key comparison was skipped; generic shape scan still applies.'
@@ -89,7 +93,6 @@ function Assert-CleanPayload {
 
     $hits = @()
     $buffer = New-Object byte[] 1048576
-    $latin1 = [Text.Encoding]::GetEncoding(28591)
     foreach ($file in $files) {
         $stream = $null
         try {
@@ -98,11 +101,12 @@ function Assert-CleanPayload {
             $tail = ''
             while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
                 $text = $latin1.GetString($buffer, 0, $read)
-                if ($regex.IsMatch($tail + $text)) {
+                $prior = $tail + $text
+                if ($regex.IsMatch($prior)) {
                     $hits += $file.FullName.Substring($root.Length + 1)
                     break
                 }
-                $tail = $text.Substring([Math]::Max(0, $text.Length - 512))
+                $tail = $prior.Substring([Math]::Max(0, $prior.Length - $overlap))
             }
         } catch {
             throw "Clean-payload check could not read $($file.Name): $($_.Exception.Message)"

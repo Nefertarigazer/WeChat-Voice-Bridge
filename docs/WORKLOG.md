@@ -2,6 +2,15 @@
 
 记录本次会话中实际完成、构建与验证过的改动。用户可见的精简版在 `src/VoiceBridge.App/ReleaseHistory.cs`；接手说明见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)。
 
+## 本地改造 · 第 2 步 安全边界、现有功能和安装包回归（2026-12-02）
+
+- `Verify-Source.ps1` 纳入 C/C++、构建定义及测试工具，限定运行时读取 API 白名单到审计文件的完整路径，补齐蓝图禁用项。六个原生源码负例均被拒绝，移除测试片段后静态门禁通过。
+- `Assert-CleanPayload.ps1` 修复跨块长凭据和非 ASCII 凭据匹配。用合成凭据的当前用户 DPAPI 存储验证清洁样本通过，跨 1 MiB 分块的 UTF-8 和 UTF-16LE 均被拒绝。设置文件负例被拒绝。
+- `Test.ps1` Release 0 警告、0 错误，默认 .NET 373/373、Python 55/55。`wx-multi` 58/58。额外实音频输出和 Edge 联网用例 2/2。WPF 离屏运行 MiMo、设置、首页和版本门禁共 87 项断言通过。
+- Worker fixture 覆盖真实 JSON Lines、合成加密分片和 zstd、晚到代际拒绝、无响应进程及子进程回收。更新测试覆盖错误 SHA-256 拒绝、启动失败回滚。用两个独立 PowerShell 进程复验同一票据的 ready、go 和清理顺序。650 ms 是回收前的宽限期，等待进程退出和夹具清理是额外时间。
+- `Publish.ps1` 加入源码门禁并要求原生 DLL，`Build-Installer.ps1` 校验包内原生 DLL。两道洁净门禁和安装包编译通过。ZIP/Setup 已生成到 `artifacts/rebuild`，ZIP 内 DLL SHA-256 与发布目录一致，Setup 清单为 `asInvoker`。部署、注册表和快捷方式均保留原有状态。
+- 下一节正式测量首音、CPU、停止淡出、端点恢复与资源回收，随后回填 B 版。
+
 ## 本地改造 · 第 1 步 同联系人合并窗口（2026-12-02）
 
 - WPF 的 `SessionController` 启用 30 ms 窗口。连续到达的同联系人普通消息可共用一次播报，逐条准备词库文本。不同联系人、提醒和隐私提示保有各自的顺序与规则。每条已接收消息仍单独通知记录与提醒跟踪。
