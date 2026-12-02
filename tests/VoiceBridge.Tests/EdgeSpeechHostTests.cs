@@ -1,3 +1,4 @@
+using VoiceBridge.Audio;
 using VoiceBridge.Core;
 using VoiceBridge.WeChat;
 
@@ -20,6 +21,10 @@ public sealed class EdgeSpeechHostTests
                 time.sleep(60)
             reply = {"ok": True, "audio": base64.b64encode(frame).decode()} if request["voice"] == "zh-CN-XiaoxiaoNeural" \
                 else {"ok": False, "code": "network"}
+            if request.get("stream") and reply["ok"]:
+                for chunk in [frame[:7], frame[7:]]:
+                    sys.stdout.buffer.write(json.dumps({"chunk": base64.b64encode(chunk).decode()}).encode() + b"\n")
+                reply = {"ok": True}
             sys.stdout.buffer.write(json.dumps(reply).encode() + b"\n"); sys.stdout.buffer.flush()
         """;
 
@@ -63,6 +68,21 @@ public sealed class EdgeSpeechHostTests
     }
 
     [Fact]
+    public async Task AStreamDeliversSeparateChunksThenAllowsABufferedRequest()
+    {
+        using var host = new EdgeSpeechHost(Helper());
+        var blocks = new List<byte[]>();
+        await host.SpeakStreamingAsync("你好", "zh-CN-XiaoxiaoNeural", 1, (bytes, _) =>
+        {
+            blocks.Add(bytes.ToArray());
+            return ValueTask.CompletedTask;
+        }, CancellationToken.None);
+        Assert.Equal([7, 410], blocks.Select(block => block.Length));
+        var buffered = await host.SpeakAsync("你好", "zh-CN-XiaoxiaoNeural", 1, CancellationToken.None);
+        Assert.Equal(buffered, blocks.SelectMany(block => block));
+    }
+
+    [Fact]
     public void ABuildWithoutEdgeTtsSaysSo()
     {
         var folder = Path.Combine(Path.GetTempPath(), "wvb-edge-missing-" + Guid.NewGuid().ToString("N"));
@@ -90,6 +110,16 @@ public sealed class EdgeSpeechHostTests
         var audio = await host.SpeakAsync("你好，这是一条测试消息。", "zh-CN-XiaoxiaoNeural", 1, CancellationToken.None);
         Assert.True(audio.Length > 1000);
         Assert.Equal(255, audio[0]);
+        var pcmBytes = 0;
+        await EdgePcmDecoder.DecodeAsync(
+            (receive, token) => host.SpeakStreamingAsync("你好，这是一条测试消息。", "zh-CN-XiaoxiaoNeural", 1, receive, token),
+            (block, _) =>
+            {
+                Assert.Equal(0, block.Length % sizeof(short));
+                pcmBytes += block.Length;
+                return ValueTask.CompletedTask;
+            }, CancellationToken.None);
+        Assert.True(pcmBytes > 1000);
         var timer = System.Diagnostics.Stopwatch.StartNew();
         await host.SpeakAsync("第二条消息复用同一个进程。", "zh-CN-YunxiNeural", 1.2, CancellationToken.None);
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(10), timer.Elapsed.ToString());

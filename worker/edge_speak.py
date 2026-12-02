@@ -5,8 +5,10 @@ and its TLS contexts takes several seconds on Windows, a request afterwards only
 costs the network round trip.
 
 Protocol, one UTF-8 JSON object per line in each direction:
-  in:  {"text": "...", "voice": "zh-CN-XiaoxiaoNeural", "speed": 1.0}
+  in:  {"text": "...", "voice": "zh-CN-XiaoxiaoNeural", "speed": 1.0, "stream": false}
   out: {"ok": true, "audio": "<base64 MP3>"}  or  {"ok": false, "code": "..."}
+With stream=true, each audio chunk is sent as {"chunk": "<base64 MP3>"}
+before a final {"ok": true} or error.
 Codes: request, no-audio, too-large, network. The first line written is
 {"ready": true} once edge-tts has loaded, or {"ok": false, "code": "dependency"}
 when this build carries no edge-tts. stdout carries nothing else, and no text
@@ -44,17 +46,27 @@ def parse(line):
         raise ValueError("speed")
     # edge-tts takes a signed percentage; the service accepts -50% .. +100%.
     percent = max(-50, min(100, round((float(speed) - 1) * 100)))
-    return text, voice, f"{percent:+d}%"
+    return text, voice, f"{percent:+d}%", request.get("stream") is True
 
 
-async def speak(edge_tts, text, voice, rate):
+async def speak(edge_tts, text, voice, rate, stream):
     audio = bytearray()
+    total = 0
     async for chunk in edge_tts.Communicate(text, voice, rate=rate).stream():
         if chunk.get("type") == "audio":
-            audio.extend(chunk["data"])
-            if len(audio) > MAX_AUDIO:
+            data = chunk["data"]
+            total += len(data)
+            if total > MAX_AUDIO:
                 raise OverflowError()
-    return bytes(audio)
+            if stream and data:
+                reply({"chunk": base64.b64encode(data).decode("ascii")})
+            elif not stream:
+                audio.extend(data)
+    if not total:
+        return {"ok": False, "code": "no-audio"}
+    if stream:
+        return {"ok": True}
+    return {"ok": True, "audio": base64.b64encode(audio).decode("ascii")}
 
 
 def main():
@@ -72,12 +84,12 @@ def main():
         if not line:
             return 0  # The host closed the pipe.
         try:
-            text, voice, rate = parse(line)
+            text, voice, rate, stream = parse(line)
         except (ValueError, UnicodeDecodeError, AttributeError):
             reply({"ok": False, "code": "request"})
             continue
         try:
-            audio = loop.run_until_complete(speak(edge_tts, text, voice, rate))
+            result = loop.run_until_complete(speak(edge_tts, text, voice, rate, stream))
         except exceptions.NoAudioReceived:
             reply({"ok": False, "code": "no-audio"})
             continue
@@ -88,10 +100,7 @@ def main():
             print("network:" + type(error).__name__, file=sys.stderr)
             reply({"ok": False, "code": "network"})
             continue
-        if not audio:
-            reply({"ok": False, "code": "no-audio"})
-            continue
-        reply({"ok": True, "audio": base64.b64encode(audio).decode("ascii")})
+        reply(result)
 
 
 if __name__ == "__main__":

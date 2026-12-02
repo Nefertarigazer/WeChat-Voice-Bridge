@@ -22,19 +22,22 @@ public sealed class SpeechProviderFactory : IDisposable
 {
     private readonly HttpClient http;
     private readonly Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge;
+    private readonly Func<EdgeSpeechRequest, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>, CancellationToken, Task>? edgePcm;
     private readonly bool streamPcm;
     private readonly ConcurrentDictionary<string, FailureBlock> failures = new(StringComparer.Ordinal);
     private bool disposed;
 
     /// <param name="edge">Runs the bundled edge-tts helper; null when this build has none.</param>
     public SpeechProviderFactory(HttpMessageHandler? handler = null,
-        Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge = null, bool streamPcm = false)
+        Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge = null, bool streamPcm = false,
+        Func<EdgeSpeechRequest, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>, CancellationToken, Task>? edgePcm = null)
     {
         http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
         this.edge = edge;
+        this.edgePcm = edgePcm;
         this.streamPcm = streamPcm;
     }
 
@@ -361,12 +364,34 @@ public sealed class SpeechProviderFactory : IDisposable
 
         private async Task<AudioData> SynthesizeEdgeAsync(string text, Action firstAudio, CancellationToken token)
         {
+            var request = new EdgeSpeechRequest(text, voice.VoiceId, voice.Speed);
+            if (owner.streamPcm && owner.edgePcm is { } stream)
+            {
+                return new([], Pcm: async (consume, playbackToken) =>
+                {
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, playbackToken);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(provider.TimeoutSeconds));
+                    var announced = false;
+                    try
+                    {
+                        await stream(request, (block, cancellation) =>
+                        {
+                            if (!announced) { announced = true; firstAudio(); }
+                            return consume(block, cancellation);
+                        }, deadline.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested && !playbackToken.IsCancellationRequested)
+                    {
+                        throw new BridgeException("Edge 朗读请求超时，本条已跳过。");
+                    }
+                });
+            }
             if (owner.edge is null)
                 throw new BridgeException("这个版本缺少 Edge 朗读组件，请重新安装软件。");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(provider.TimeoutSeconds));
             byte[] bytes;
-            try { bytes = await owner.edge(new(text, voice.VoiceId, voice.Speed), deadline.Token); }
+            try { bytes = await owner.edge(request, deadline.Token); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
                 throw new BridgeException("Edge 朗读请求超时，本条已跳过。");

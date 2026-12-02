@@ -67,6 +67,7 @@ public sealed class WindowsPlayer : IPlayer
             using var endpoint = Resolve(enumerator);
             if (endpoint.State != DeviceState.Active)
                 throw new InvalidOperationException();
+            native?.RememberUsableDevice(endpoint.ID);
         }
         catch (Exception)
         {

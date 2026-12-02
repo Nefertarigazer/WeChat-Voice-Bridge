@@ -16,6 +16,7 @@ namespace VoiceBridge.WeChat;
 public sealed class EdgeSpeechHost : IDisposable
 {
     private const int MaxReplyChars = 24 * 1024 * 1024;
+    private const int MaxAudioBytes = 16 * 1024 * 1024;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly string scriptPath;
     private Process? process;
@@ -47,7 +48,15 @@ public sealed class EdgeSpeechHost : IDisposable
         });
     }
 
-    public async Task<byte[]> SpeakAsync(string text, string voice, double speed, CancellationToken token)
+    public Task<byte[]> SpeakAsync(string text, string voice, double speed, CancellationToken token) =>
+        RequestAsync(text, voice, speed, null, token);
+
+    public async Task SpeakStreamingAsync(string text, string voice, double speed,
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> consume, CancellationToken token) =>
+        _ = await RequestAsync(text, voice, speed, consume, token).ConfigureAwait(false);
+
+    private async Task<byte[]> RequestAsync(string text, string voice, double speed,
+        Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>? consume, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (!Available)
@@ -56,49 +65,60 @@ public sealed class EdgeSpeechHost : IDisposable
         try
         {
             var child = await EnsureStartedAsync(token);
-            var request = JsonSerializer.Serialize(new { text, voice, speed });
+            var request = JsonSerializer.Serialize(new { text, voice, speed, stream = consume != null });
+            var terminal = false;
             try
             {
                 await child.StandardInput.WriteLineAsync(request.AsMemory(), token);
                 await child.StandardInput.FlushAsync(token);
-                var line = await child.StandardOutput.ReadLineAsync(token);
-                if (line is null)
+                var total = 0;
+                while (true)
                 {
-                    Stop();
-                    throw new BridgeException("Edge 朗读组件意外退出，本条已跳过。");
+                    var line = await child.StandardOutput.ReadLineAsync(token);
+                    if (line is null) throw new BridgeException("Edge 朗读组件意外退出，本条已跳过。");
+                    if (line.Length > MaxReplyChars) throw new BridgeException("Edge 朗读返回的音频过大。");
+                    using var document = JsonDocument.Parse(line);
+                    var root = document.RootElement;
+                    if (consume != null && root.TryGetProperty("chunk", out var chunk))
+                    {
+                        var bytes = chunk.GetBytesFromBase64();
+                        total += bytes.Length;
+                        if (total > MaxAudioBytes) throw new BridgeException("Edge 朗读返回的音频过大。");
+                        await consume(bytes, token).ConfigureAwait(false);
+                        continue;
+                    }
+                    terminal = root.TryGetProperty("ok", out var ok) &&
+                        ok.ValueKind is JsonValueKind.True or JsonValueKind.False;
+                    if (terminal && ok.ValueKind == JsonValueKind.True)
+                    {
+                        if (consume != null && total > 0) return [];
+                        if (consume == null && root.TryGetProperty("audio", out var audio))
+                            return audio.GetBytesFromBase64();
+                    }
+                    throw Failure(root);
                 }
-                if (line.Length > MaxReplyChars)
-                {
-                    Stop();
-                    throw new BridgeException("Edge 朗读返回的音频过大。");
-                }
-                return Decode(line);
-            }
-            catch (OperationCanceledException)
-            {
-                // The helper is still busy with this request: drop it so the next
-                // reply cannot be mistaken for this one.
-                Stop();
-                throw;
             }
             catch (IOException)
             {
-                Stop();
                 throw new BridgeException("Edge 朗读组件意外退出，本条已跳过。");
+            }
+            catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException)
+            {
+                throw new BridgeException("Edge 朗读返回了无效的音频数据。");
+            }
+            finally
+            {
+                // Interrupted streams can still have unread replies in stdout.
+                if (!terminal) Stop();
             }
         }
         finally { gate.Release(); }
     }
 
-    private static byte[] Decode(string line)
+    private static BridgeException Failure(JsonElement root)
     {
-        using var document = JsonDocument.Parse(line);
-        var root = document.RootElement;
-        if (root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True &&
-            root.TryGetProperty("audio", out var audio) && audio.GetString() is { Length: > 0 } encoded)
-            return Convert.FromBase64String(encoded);
         var code = root.TryGetProperty("code", out var value) ? value.GetString() : null;
-        throw new BridgeException(code switch
+        return new BridgeException(code switch
         {
             "request" => "Edge 朗读拒绝了这条请求，请检查音色名称。",
             "no-audio" => "Edge 朗读没有返回声音，可能是音色名称不对或服务暂时不可用。",

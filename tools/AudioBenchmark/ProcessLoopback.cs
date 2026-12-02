@@ -12,14 +12,17 @@ public sealed class ProcessLoopback : IDisposable
     private readonly AudioClient client;
     private readonly EventWaitHandle ready = new(false, EventResetMode.AutoReset);
 
-    private ProcessLoopback(AudioClient client)
+    private ProcessLoopback(AudioClient client, bool convert = false)
     {
         this.client = client;
-        client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.Loopback |
-            AudioClientStreamFlags.EventCallback, 0, 0, new WaveFormat(Rate, 16, Channels), Guid.Empty);
+        var flags = AudioClientStreamFlags.Loopback | AudioClientStreamFlags.EventCallback;
+        if (convert) flags |= unchecked((AudioClientStreamFlags)0x80000000u);
+        client.Initialize(AudioClientShareMode.Shared, flags, 0, 0, new WaveFormat(Rate, 16, Channels), Guid.Empty);
         client.SetEventHandle(ready.SafeWaitHandle.DangerousGetHandle());
         client.Start();
     }
+
+    public static ProcessLoopback OpenIdleEndpoint(MMDevice device) => new(device.AudioClient, convert: true);
 
     public static async Task<ProcessLoopback> OpenAsync()
     {
@@ -46,6 +49,43 @@ public sealed class ProcessLoopback : IDisposable
 
     public unsafe double? FirstOutput(CancellationToken token)
     {
+        double? first = null;
+        ReadPackets((samples, qpc) =>
+        {
+            for (var i = 0; i < samples.Length; i++)
+            {
+                if (Math.Abs((int)samples[i]) >= 16)
+                {
+                    first = qpc / 10_000.0 + (i / Channels) * (1000.0 / Rate);
+                    return false;
+                }
+            }
+            return true;
+        }, token, reliableTimestamp: true);
+        return first;
+    }
+
+    public (List<short> Samples, double LastTime) ReadWaveform(CancellationToken token)
+    {
+        var waveform = new List<short>(Rate);
+        var lastTime = 0.0;
+        ReadPackets((samples, qpc) =>
+        {
+            for (var i = 0; i < samples.Length; i += Channels)
+            {
+                waveform.Add(samples[i]);
+                if (Math.Abs((int)samples[i]) > 16)
+                    lastTime = qpc / 10_000.0 + i / Channels * (1000.0 / Rate);
+            }
+            return true;
+        }, token, reliableTimestamp: false);
+        return (waveform, lastTime);
+    }
+
+    private delegate bool PacketReader(ReadOnlySpan<short> samples, long timestamp);
+
+    private unsafe void ReadPackets(PacketReader read, CancellationToken token, bool reliableTimestamp)
+    {
         var waits = new WaitHandle[] { token.WaitHandle, ready };
         using var capture = client.AudioCaptureClient;
         while (WaitHandle.WaitAny(waits) == 1)
@@ -55,17 +95,16 @@ public sealed class ProcessLoopback : IDisposable
                 var data = capture.GetBuffer(out var frames, out var flags, out _, out var qpc);
                 try
                 {
-                    const AudioClientBufferFlags skip = AudioClientBufferFlags.Silent | AudioClientBufferFlags.TimestampError;
-                    if ((flags & skip) != 0) continue;
-                    var samples = new ReadOnlySpan<short>((void*)data, frames * Channels);
-                    for (var i = 0; i < samples.Length; i++)
-                        if (Math.Abs((int)samples[i]) >= 16)
-                            return qpc / 10_000.0 + (i / Channels) * (1000.0 / Rate);
+                    if (reliableTimestamp && (flags & AudioClientBufferFlags.TimestampError) != 0) continue;
+                    if ((flags & AudioClientBufferFlags.Silent) != 0)
+                    {
+                        if (!read(new short[frames * Channels], qpc)) return;
+                    }
+                    else if (!read(new ReadOnlySpan<short>((void*)data, frames * Channels), qpc)) return;
                 }
                 finally { capture.ReleaseBuffer(frames); }
             }
         }
-        return null;
     }
 
     public void Dispose()

@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/VoiceBridge.Audio/VoiceBridge.Audio.csproj" />
     <ProjectReference Include="../../src/VoiceBridge.FishAudio/VoiceBridge.FishAudio.csproj" />
+    <ProjectReference Include="../../src/VoiceBridge.WeChat/VoiceBridge.WeChat.csproj" />
   </ItemGroup>
 </Project>

@@ -11,12 +11,12 @@ internal sealed class WasapiPlayback : IDisposable
     private readonly WasapiInterop.EngineHandle engine;
     private readonly int frameBytes;
 
-    public WasapiPlayback(int sampleRate, int channels, string device, float volume)
+    public WasapiPlayback(int sampleRate, int channels, string device, float volume, bool recoverInitial)
     {
         frameBytes = channels * sizeof(short);
         try
         {
-            Marshal.ThrowExceptionForHR(WasapiInterop.Create(sampleRate, channels, device, volume,
+            Marshal.ThrowExceptionForHR(WasapiInterop.Create(sampleRate, channels, device, volume, recoverInitial ? 1 : 0,
                 ready.SafeWaitHandle, space.SafeWaitHandle, done.SafeWaitHandle, out engine));
             Finished = WaitAsync(done, CancellationToken.None);
         }
@@ -92,7 +92,7 @@ internal static class WasapiInterop
 
     [DefaultDllImportSearchPaths(Search)]
     [DllImport(Dll, EntryPoint = "ae_create", CharSet = CharSet.Unicode, ExactSpelling = true, CallingConvention = Convention)]
-    internal static extern int Create(int rate, int channels, string device, float volume, SafeWaitHandle ready,
+    internal static extern int Create(int rate, int channels, string device, float volume, int recoverInitial, SafeWaitHandle ready,
         SafeWaitHandle space, SafeWaitHandle done, out EngineHandle engine);
     [DefaultDllImportSearchPaths(Search)]
     [DllImport(Dll, EntryPoint = "ae_destroy", ExactSpelling = true, CallingConvention = Convention)]

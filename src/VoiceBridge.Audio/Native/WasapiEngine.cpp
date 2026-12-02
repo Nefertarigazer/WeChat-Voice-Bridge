@@ -127,9 +127,9 @@ private:
 
 class Engine {
 public:
-    Engine(int rate, int channels, const wchar_t* device, float volume, HANDLE ready, HANDLE space, HANDLE done)
-        : queue_(rate, channels * sizeof(std::int16_t)), selected_(device), volume_(volume),
-          fade_(MakeStopFade(rate)), rampFrames_(rate * 2 / 1000), resumeFrames_(rampFrames_),
+    Engine(int rate, int channels, const wchar_t* device, float volume, bool recoverInitial, HANDLE ready, HANDLE space, HANDLE done)
+        : queue_(rate, channels * sizeof(std::int16_t)), selected_(device), volume_(volume), recoverInitial_(recoverInitial),
+          fade_(MakeStopFade(rate)), spaceWatermark_(rate / 2), rampFrames_(rate * 2 / 1000), resumeFrames_(rampFrames_),
           ready_(ready), space_(space), done_(done) {
         notifications_.Attach(new Notifications());
         format_.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
@@ -248,7 +248,8 @@ private:
         DeviceSubscription subscription(*enumerator.Get(), *notifications_.Get());
         if (FAILED(status = subscription.Register())) return status;
         RenderStream stream;
-        if (FAILED(status = OpenDevice(*enumerator.Get(), stream, false))) return status;
+        status = OpenDevice(*enumerator.Get(), stream, recoverInitial_);
+        if (FAILED(status) && !recoverInitial_) return status;
         SetReady(S_OK);
 
         const HANDLE waits[] = {stopThread_.Get(), control_.Get(), notifications_->EventHandle(), audio_.Get()};
@@ -303,6 +304,16 @@ private:
         HRESULT hr = stream.Padding(padding);
         if (FAILED(hr)) return hr;
         const auto remaining = stopping ? static_cast<UINT32>(fade_.size()) - fadePosition_ : queue_.Readable();
+        if (stopping && remaining == 0 && silenceAfterFade_ < stream.Capacity()) {
+            // Drive the shared engine past any resampler tail before Stop().
+            const auto frames = std::min(stream.Capacity() - padding, stream.Capacity() - silenceAfterFade_);
+            if (frames == 0) return S_OK;
+            BYTE* output = nullptr;
+            if (FAILED(hr = stream.Render().GetBuffer(frames, &output))) return hr;
+            if (FAILED(hr = stream.Render().ReleaseBuffer(frames, AUDCLNT_BUFFERFLAGS_SILENT))) return hr;
+            silenceAfterFade_ += frames;
+            return S_OK;
+        }
         if ((stopping || ended) && remaining == 0)
             return padding == 0 ? S_FALSE : S_OK;
         const auto available = stream.Capacity() - padding;
@@ -313,7 +324,15 @@ private:
         if (FAILED(hr = stream.Render().GetBuffer(frames, &output))) return hr;
         auto* samples = reinterpret_cast<std::int16_t*>(output);
         const auto received = queue_.Read(samples, frames);
-        if (received != 0) SetEvent(space_);
+        if (!stopping && !ended) {
+            // Wake a blocked producer in batches. The audio event period is
+            // shorter than the decoder's natural chunk size.
+            reclaimedFrames_ += received;
+            if (reclaimedFrames_ >= spaceWatermark_) {
+                reclaimedFrames_ -= spaceWatermark_;
+                SetEvent(space_);
+            }
+        }
         Mix(samples, frames, received, stopping);
         if (FAILED(hr = stream.Render().ReleaseBuffer(frames, 0))) return hr;
         return stream.Running() ? S_OK : stream.Start();
@@ -362,10 +381,14 @@ private:
     std::mutex selection_;
     std::wstring selected_;
     std::atomic<float> volume_;
+    const bool recoverInitial_;
     std::vector<float> fade_;
+    const UINT32 spaceWatermark_;
+    UINT32 reclaimedFrames_ = 0;
     UINT32 rampFrames_;
     UINT32 resumeFrames_;
     UINT32 fadePosition_ = 0;
+    UINT32 silenceAfterFade_ = 0;
     UINT32 missingFrames_ = 0;
     std::array<std::int16_t, 8> last_{};
     std::array<std::int16_t, 8> lastOutput_{};
@@ -385,13 +408,13 @@ private:
 
 #define AUDIO_API extern "C" __declspec(dllexport)
 
-AUDIO_API HRESULT ae_create(int rate, int channels, const wchar_t* device, float volume,
+AUDIO_API HRESULT ae_create(int rate, int channels, const wchar_t* device, float volume, int recoverInitial,
     HANDLE ready, HANDLE space, HANDLE done, Engine** result) noexcept {
     if (!result || !device || !ready || !space || !done || rate < 8000 || rate > 384000 ||
         channels < 1 || channels > 8) return E_INVALIDARG;
     *result = nullptr;
     try {
-        auto engine = std::make_unique<Engine>(rate, channels, device, volume, ready, space, done);
+        auto engine = std::make_unique<Engine>(rate, channels, device, volume, recoverInitial != 0, ready, space, done);
         const auto hr = engine->Launch();
         if (SUCCEEDED(hr)) *result = engine.release();
         return hr;

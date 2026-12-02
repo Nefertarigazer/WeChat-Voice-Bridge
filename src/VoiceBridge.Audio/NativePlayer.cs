@@ -9,14 +9,23 @@ internal sealed class NativePlayer(string device, float volume)
 {
     private readonly object controls = new();
     private WasapiPlayback? active;
+    private bool validatedSelection;
 
     public void SelectDevice(string id)
     {
         lock (controls)
         {
+            if (device == id) return;
             device = id;
+            validatedSelection = false;
             active?.SelectDevice(id);
         }
+    }
+
+    public void RememberUsableDevice(string id)
+    {
+        lock (controls)
+            if (id == device || device.Length == 0) validatedSelection = true;
     }
 
     public void SetVolume(float value)
@@ -60,10 +69,12 @@ internal sealed class NativePlayer(string device, float volume)
         Func<Action, bool> startIfCurrent, CancellationToken token)
     {
         WasapiPlayback playback;
+        string selection;
         lock (controls)
         {
             if (active != null) throw new InvalidOperationException("A native playback is already active.");
-            active = playback = new WasapiPlayback(rate, channels, device, volume);
+            selection = device;
+            active = playback = new WasapiPlayback(rate, channels, selection, volume, validatedSelection);
         }
 
         using (playback)
@@ -80,6 +91,7 @@ internal sealed class NativePlayer(string device, float volume)
                 if (await Task.WhenAny(ready, producer).ConfigureAwait(false) == producer)
                     await producer.ConfigureAwait(false);
                 await ready.ConfigureAwait(false);
+                RememberUsableDevice(selection);
                 if (await Task.WhenAny(primed.Task, producer, playback.Finished).ConfigureAwait(false) == producer)
                     await producer.ConfigureAwait(false);
                 if (playback.Finished.IsCompleted)

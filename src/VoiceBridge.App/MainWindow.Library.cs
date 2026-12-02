@@ -19,7 +19,10 @@ public partial class MainWindow
     // The free Edge voices run through the bundled edge-tts helper (one child process).
     private static readonly EdgeSpeechHost EdgeHost = new();
     private readonly SpeechProviderFactory speechFactory = new(edge: (request, token) =>
-        EdgeHost.SpeakAsync(request.Text, request.Voice, request.Speed, token), streamPcm: WindowsPlayer.UseNativeBackend);
+        EdgeHost.SpeakAsync(request.Text, request.Voice, request.Speed, token),
+        streamPcm: WindowsPlayer.UseNativeBackend,
+        edgePcm: (request, consume, token) => EdgePcmDecoder.DecodeAsync((receive, cancellation) =>
+            EdgeHost.SpeakStreamingAsync(request.Text, request.Voice, request.Speed, receive, cancellation), consume, token));
     private readonly AvatarCache avatars = new();
     private readonly ContactSearchCache contactIndexCache = new();
     private readonly CancellationTokenSource avatarStop = new();
