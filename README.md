@@ -8,7 +8,7 @@
 
 [![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4)](#下载)
 [![电脑微信 4.1.11 – 4.2.0.53](https://img.shields.io/badge/%E7%94%B5%E8%84%91%E5%BE%AE%E4%BF%A1-4.1.11%20%E2%80%93%204.2.0.53-07C160)](#下载)
-[![版本 1.8.6](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.8.6-007AFF)](#下载)
+[![版本 1.9.0](https://img.shields.io/badge/%E7%89%88%E6%9C%AC-1.9.0-007AFF)](#下载)
 [![许可证 Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
 
 [下载](#下载) · [三步开始](#三步开始) · [使用说明](docs/user-guide.md) · [隐私与安全](#隐私与安全) · [English](#english)
@@ -18,7 +18,7 @@
 微信语音桥是一款 Windows 桌面软件。选好联系人，给每个人挑一个声音，他们在电脑微信上发来的新文字消息就会被自动读出来。手和眼睛在忙别的，也不会漏掉要紧的消息。
 
 - **只读，不碰微信**：只读取本机微信数据库的只读副本，只查你选中的联系人。不注入微信、不改微信，也不替你发消息。
-- **声音由你来选**：接入 19 种语音服务，包括 13 家主流厂商、2 种通用协议和 4 种在自己电脑上运行的模型。微软 Edge 朗读免费，不用 Key；也可以用克隆的声音。
+- **声音由你来选**：提供 20 种语音接入选项，包括 14 个主流服务入口、2 种通用协议和 4 种本地模型。微软 Edge 朗读免费，不用 Key；也可以用克隆的声音。
 - **装上就能用**：一个安装包，自带 .NET、Python 和 SQLCipher。按用户安装，不需要管理员权限。
 
 <p align="center"><img src="docs/images/home.png" width="860" alt="微信语音桥首页：两位联系人各用一个声音，小林开着提醒模式"></p>
@@ -45,10 +45,10 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| [**安装包** WeChat-Voice-Bridge-V1.8.6-Setup.exe](https://iceland.de5.net/voice-bridge/WeChat-Voice-Bridge-V1.8.6-Setup.exe) | 推荐。中文安装向导，装好后在桌面和开始菜单建快捷方式 |
-| [免安装版 WeChat-Voice-Bridge-V1.8.6-win-x64.zip](https://iceland.de5.net/voice-bridge/WeChat-Voice-Bridge-V1.8.6-win-x64.zip) | 完整解压后运行 `WeChatVoiceBridge.exe` |
+| [**安装包** WeChat-Voice-Bridge-V1.9.0-Setup.exe](https://iceland.de5.net/voice-bridge/WeChat-Voice-Bridge-V1.9.0-Setup.exe) | 推荐。中文安装向导，装好后在桌面和开始菜单建快捷方式 |
+| [免安装版 WeChat-Voice-Bridge-V1.9.0-win-x64.zip](https://iceland.de5.net/voice-bridge/WeChat-Voice-Bridge-V1.9.0-win-x64.zip) | 完整解压后运行 `WeChatVoiceBridge.exe` |
 
-同样的两个文件也可以在本仓库的 [Releases 页面](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/latest) 下载。
+历史版本见 [GitHub Releases](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases)。
 
 - **系统**：Windows 10 或 11，64 位。
 - **微信**：电脑微信 4.1.11 至 4.2.0.53，其中 4.2.0.13、4.2.0.52 与 4.2.0.53 已实测。不在这个范围内的版本，打开软件时会提示。
@@ -67,7 +67,7 @@
 
 | 类别 | 包括 |
 | --- | --- |
-| 主流厂商，填 Key 就能用 | Fish Audio（免费 · 🌐）、OpenAI（🌐）、ElevenLabs（🌐）、Azure 语音服务（免费）、Google Gemini（免费 · 🌐）、火山引擎 · 豆包语音、阿里云百炼、MiniMax（国内）、MiniMax（国际）、硅基流动 SiliconFlow、阶跃星辰、智谱 GLM-TTS、微软 Edge 朗读（免费，不用 Key） |
+| 主流厂商，填 Key 就能用 | Fish Audio（免费 · 🌐）、OpenAI（🌐）、ElevenLabs（🌐）、Azure 语音服务（免费）、Google Gemini（免费 · 🌐）、火山引擎 · 豆包语音、阿里云百炼、MiniMax（国内）、MiniMax（国际）、硅基流动 SiliconFlow、阶跃星辰、智谱 GLM-TTS、小米 MiMo、微软 Edge 朗读（免费，不用 Key） |
 | 通用协议，接其他厂商或网关 | OpenAI 兼容接口、自定义 HTTP 接口 |
 | 自建模型，在自己电脑上运行 | GPT-SoVITS、fish-speech / OpenAudio、Kokoro-FastAPI、LocalAI |
 
@@ -136,10 +136,10 @@
 
 这个项目也常被这样找：微信消息朗读、微信朗读、微信语音播报、微信消息提醒、微信提醒、电脑微信自动朗读、新消息语音提醒、消息朗读助手、文字转语音（TTS）聚合、多厂商语音 API 统一接入、语音合成接口融合、声音克隆朗读、克隆音色、本地 TTS、无障碍读屏、视障辅助。
 
-可复用的部分：19 种语音服务的统一接入层——云端厂商、OpenAI 兼容与自定义 HTTP 协议、本地模型三类接口收成同一套配置，可切换 Fish Audio、OpenAI、ElevenLabs、Azure 语音、Google Gemini、火山引擎、阿里云百炼、MiniMax、硅基流动、阶跃星辰、智谱 GLM-TTS、微软 Edge 朗读，以及 GPT-SoVITS、fish-speech / OpenAudio、Kokoro-FastAPI、LocalAI 等本地模型。
+可复用的部分：20 种语音选项的统一接入层——云端厂商、OpenAI 兼容与自定义 HTTP 协议、本地模型三类接口收成同一套配置，可切换 Fish Audio、OpenAI、ElevenLabs、Azure 语音、Google Gemini、火山引擎、阿里云百炼、MiniMax、硅基流动、阶跃星辰、智谱 GLM-TTS、小米 MiMo、微软 Edge 朗读，以及 GPT-SoVITS、fish-speech / OpenAudio、Kokoro-FastAPI、LocalAI 等本地模型。
 
 ## English
 
-WeChat Voice Bridge is a Windows desktop app that reads new text messages from the contacts you pick in PC WeChat (4.1.11 – 4.2.0.53) aloud, each in a voice you choose. It works with 19 text-to-speech options: 13 cloud vendors, 2 generic protocols, 4 models that run on your own machine, and free Microsoft Edge read-aloud. It reads a read-only copy of the local WeChat database, queries only the contacts you selected, and never injects into or modifies WeChat. The interface is in Chinese. Licensed under the [Apache License 2.0](LICENSE).
+WeChat Voice Bridge is a Windows desktop app that reads new text messages from the contacts you pick in PC WeChat (4.1.11 – 4.2.0.53) aloud, each in a voice you choose. It offers 20 text-to-speech options, including 14 mainstream presets, 2 generic protocols, and 4 local models. Xiaomi MiMo supports preset voices and voice cloning, and Microsoft Edge read-aloud is free. It reads a read-only copy of the local WeChat database, queries only the contacts you selected, and never injects into or modifies WeChat. The interface is in Chinese. Licensed under the [Apache License 2.0](LICENSE).
 
 Keywords: WeChat message reader, read aloud WeChat messages, WeChat voice notification, message reminder, voice broadcast, text-to-speech aggregator, unified TTS API, multi-provider speech synthesis, voice cloning, local TTS, screen reader companion, accessibility, Windows desktop app.

@@ -4,6 +4,16 @@
 
 ---
 
+## 1.9.0 · 节 11 Muse 上线回执与独立公网复核（2026-12-02）
+
+- Muse 发布单 `codex_20261202_010253_917e39` 最终 `ok`，PC、申报和服务器落地的双包大小与 SHA-256 一致。公网清单切至 1.9.0，旧清单保留为 `latest.json.bak-1.8.6`。
+- 独立 GET [更新清单](https://iceland.de5.net/voice-bridge/latest.json) 返回 200。六个字段严格齐全，`publishedAt=2026-12-02T00:06:00Z`，版本、ZIP URL、SHA-256、大小和中文说明与发布单一致。
+- [ZIP](https://iceland.de5.net/voice-bridge/WeChat-Voice-Bridge-V1.9.0-win-x64.zip) 与 [Setup](https://iceland.de5.net/voice-bridge/WeChat-Voice-Bridge-V1.9.0-Setup.exe) 均 HEAD 200，完整下载复算大小与 SHA-256 与节 6 相同。
+- 已更新 README 的版本、服务目录和两条直链。GitHub Releases 当前保留 v1.8.4 等历史版本。已同步 PROJECT-BRIEF 与 HANDOVER 的线上状态。
+- 官网首页仍展示 1.8.6 的下载链接。下一节把本条记录提交推送，带 commit 号通过 Muse 确认，并核对首页链接同步结果。更新通道和直接下载已通过公网验证。
+
+---
+
 ## 1.9.0 · 节 10 从已核对的路径交付 Muse（2026-12-02）
 
 - 首单 `codex_20261202_005548_3c64d7` 已结束。复核当前公网仍为 1.8.6，工作区干净、GitHub `master` 等于本地 `3aa6535`，新路径双包大小与 SHA-256 一致。
