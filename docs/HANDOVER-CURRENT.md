@@ -7,7 +7,8 @@
 ## 本地改造 `resume-rebuild`（2026-12-02）
 
 - 第 0 步已完成。检出基线 1.9.0 `57a046b676`，包哈希与台账一致。37,529 行、20 个 TTS 入口，.NET 371/371、Python 55/55、多版本自检 58/58 和源码门禁已复测。
-- 续跑从测量 NAudio 开始。使用本副本目录下的 SDK、测试依赖和证据目录，随后在 Audio 工程接入原生 WASAPI。后文仍为原 1.9.0 发布交接。
+- 第 1 步已完成原生 WASAPI、P/Invoke、Fish 免费模型 PCM 接入。Release 0 警告、0 错误，Audio/Provider 46/46，C++ CTest 1/1。已留下 NAudio 回环原始样本，见 `artifacts/evidence/audio`。
+- 续跑从 `SessionController` 的 30 ms 同联系人窗口开始，完成后做出厂与既有功能回归，并测原生首音、CPU、淡出、重绑定和资源回收。后文为原 1.9.0 发布交接。
 
 ## 1.9.0 · 小米 MiMo 语音合成与音色克隆（已上线，双包公网核验通过）
 

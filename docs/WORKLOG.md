@@ -2,6 +2,13 @@
 
 记录本次会话中实际完成、构建与验证过的改动。用户可见的精简版在 `src/VoiceBridge.App/ReleaseHistory.cs`；接手说明见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)。
 
+## 本地改造 · 第 1 步 原生输出与 PCM 工厂（2026-12-02）
+
+- 先用 1.9.0 原有 `WindowsPlayer` 测 NAudio。固定 SAPI 语音、Fish 协议模拟响应、默认 Realtek 输出。用 `tools/AudioBenchmark` 的进程限定 WASAPI 回环按包的 QPC 计算瞬态首音，5 次热跑中位数 1,835.912 ms。
+- `VoiceBridge.Audio` 增加 x64 C++17 `AudioEngine.dll` 构建、缓存行分隔 SPSC、共享事件模式渲染、15 ms 余弦取消尾音、端点通知后重开与 P/Invoke。完整 WAV/MP3 解码与设备列表复用 NAudio，默认音频输出换为原生。进程环境 `WVB_AUDIO_BACKEND=naudio` 可切回原路径。
+- `SpeechProviderFactory` 在 WPF 实际入口对官方 Fish 免费模型请求 24 kHz 单声道 PCM，复用原有分帧和流体积上限。其他协议按各自既有响应处理。Session 的首帧计时从流请求开始。新增 factory 分帧测试及 C++ 并发、环回、淡出测试。
+- Release 构建 0 警告、0 错误，Audio/Provider 46/46（含物理输出设备测试），CTest 1/1（3 项断言组）。剩余同联系人合并、输出路线验证、回归和正式性能对照。
+
 ## 本地改造 · 第 0 步 基线复核（2026-12-02）
 
 - 基线 `57a046b6767e5a9407cadda33b24d204b1293952` 为 1.9.0。实算本机暂存 ZIP、Setup 的 SHA-256 与发布台账一致。本地分支为 `resume-rebuild`。

@@ -134,7 +134,7 @@ public sealed class FishSpeech : ISpeech
         }
     }
 
-    private static async Task PumpPcmAsync(HttpContent content, Action firstAudio,
+    internal static async Task PumpPcmAsync(HttpContent content, Action firstAudio,
         Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> consume, CancellationToken token)
     {
         var media = content.Headers.ContentType?.MediaType;

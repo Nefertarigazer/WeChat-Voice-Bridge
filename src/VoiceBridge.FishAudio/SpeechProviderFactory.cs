@@ -22,18 +22,20 @@ public sealed class SpeechProviderFactory : IDisposable
 {
     private readonly HttpClient http;
     private readonly Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge;
+    private readonly bool streamPcm;
     private readonly ConcurrentDictionary<string, FailureBlock> failures = new(StringComparer.Ordinal);
     private bool disposed;
 
     /// <param name="edge">Runs the bundled edge-tts helper; null when this build has none.</param>
     public SpeechProviderFactory(HttpMessageHandler? handler = null,
-        Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge = null)
+        Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge = null, bool streamPcm = false)
     {
         http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
         this.edge = edge;
+        this.streamPcm = streamPcm;
     }
 
     public ISpeech Create(SpeechProviderProfile provider, VoiceProfile voice, Func<string> readCredential)
@@ -287,6 +289,23 @@ public sealed class SpeechProviderFactory : IDisposable
             ValidateCredential(provider, key);
             var signature = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
                 string.Join('\n', key, endpoint.AbsoluteUri, provider.Model, provider.ResourceId, provider.AppId, voice.VoiceId))));
+            if (owner.streamPcm && provider.Kind == SpeechProviderKind.Fish &&
+                provider.Model is ("" or FishSpeech.Model) && IsOfficialFish(provider))
+            {
+                return new([], Pcm: async (consume, playbackToken) =>
+                {
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, playbackToken);
+                    await RequestAsync(endpoint, key, text, signature, firstAudio, consume, linked.Token).ConfigureAwait(false);
+                });
+            }
+            return await RequestAsync(endpoint, key, text, signature, firstAudio, null, token).ConfigureAwait(false);
+        }
+
+        private async Task<AudioData> RequestAsync(Uri endpoint, string key, string text, string signature, Action firstAudio,
+            Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>? consume, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(owner.disposed, owner);
             if (owner.failures.TryGetValue(provider.Id, out var blocked) && blocked.Signature == signature &&
                 blocked.Until > DateTimeOffset.UtcNow)
                 throw new BridgeException(blocked.Message);
@@ -297,11 +316,15 @@ public sealed class SpeechProviderFactory : IDisposable
                 for (var attempt = 0; ; attempt++)
                 {
                     TimeSpan retry;
-                    using (var request = await BuildRequestAsync(endpoint, key, text, deadline.Token))
+                    using (var request = await BuildRequestAsync(endpoint, key, text, consume != null, deadline.Token))
                     using (var response = await owner.http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token))
                     {
                         if (response.IsSuccessStatusCode)
-                            return await ReadAudioAsync(response, firstAudio, deadline.Token);
+                        {
+                            if (consume == null) return await ReadAudioAsync(response, firstAudio, deadline.Token);
+                            await FishSpeech.PumpPcmAsync(response.Content, firstAudio, consume, deadline.Token);
+                            return new([]);
+                        }
                         var status = (int)response.StatusCode;
                         var failure = Failure(status);
                         if (status is 401 or 403)
@@ -353,7 +376,7 @@ public sealed class SpeechProviderFactory : IDisposable
             return audio;
         }
 
-        private async Task<HttpRequestMessage> BuildRequestAsync(Uri endpoint, string key, string text, CancellationToken token)
+        private async Task<HttpRequestMessage> BuildRequestAsync(Uri endpoint, string key, string text, bool pcm, CancellationToken token)
         {
             var mimoVoice = provider.Kind == SpeechProviderKind.MiMo && provider.Model == SpeechModels.MiMoVoiceClone
                 ? await ReadMiMoReferenceAsync(voice.ReferenceAudioPath, token) : voice.VoiceId;
@@ -366,7 +389,11 @@ public sealed class SpeechProviderFactory : IDisposable
                     // Always name the model: without the header Fish falls back to a paid one.
                     if (IsOfficialFish(provider))
                         request.Headers.Add("model", string.IsNullOrEmpty(provider.Model) ? FishSpeech.Model : provider.Model);
-                    request.Content = JsonContent.Create(new { text, reference_id = voice.VoiceId, format = "mp3", latency = provider.Latency });
+                    request.Content = pcm ? JsonContent.Create(new
+                    {
+                        text, reference_id = voice.VoiceId, format = "pcm",
+                        sample_rate = AudioData.PcmSampleRate, latency = provider.Latency
+                    }) : JsonContent.Create(new { text, reference_id = voice.VoiceId, format = "mp3", latency = provider.Latency });
                     break;
                 case SpeechProviderKind.OpenAiCompatible:
                     if (key.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);

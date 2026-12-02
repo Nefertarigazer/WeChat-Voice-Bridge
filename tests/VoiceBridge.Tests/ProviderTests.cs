@@ -31,6 +31,39 @@ public sealed class ProviderTests
     }
 
     [Fact]
+    public async Task FactoryStreamsOfficialFreeFishWithBackpressureAndKeepsSamplesAligned()
+    {
+        byte[] pcm = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        var handler = new Handler(async (request, token) =>
+        {
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+            Assert.Equal("pcm", payload.RootElement.GetProperty("format").GetString());
+            Assert.Equal(AudioData.PcmSampleRate, payload.RootElement.GetProperty("sample_rate").GetInt32());
+            var content = new StreamContent(new SlowPieces(pcm));
+            content.Headers.ContentType = new MediaTypeHeaderValue("audio/pcm");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+        using var factory = new SpeechProviderFactory(handler, streamPcm: true);
+        var token = CancellationToken.None;
+        var calls = 0;
+        var audio = await factory.Create(Profile(SpeechProviderKind.Fish), Voice, () => "test-key")
+            .SynthesizeAsync("hi", () => calls++, token);
+        Assert.Equal(0, handler.Count);
+        Assert.Empty(audio.Bytes);
+        var received = new List<byte>();
+        await audio.Pcm!(async (block, cancellation) =>
+        {
+            Assert.Equal(1, calls);
+            Assert.Equal(0, block.Length % 2);
+            await Task.Yield();
+            cancellation.ThrowIfCancellationRequested();
+            received.AddRange(block.ToArray());
+        }, token);
+        Assert.Equal(pcm, received);
+        Assert.Equal(1, handler.Count);
+    }
+
+    [Fact]
     public async Task FishModelsShareOneKeyAndAnotherConnectionKeepsItsOwnModelAndKey()
     {
         var received = new List<(string Model, string? Key)>();
@@ -427,7 +460,7 @@ public sealed class ProviderTests
             Assert.Equal(FishSpeech.PaidModel, Assert.Single(request.Headers.GetValues("model")));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         });
-        using var factory = new SpeechProviderFactory(handler);
+        using var factory = new SpeechProviderFactory(handler, streamPcm: true);
         await Assert.ThrowsAsync<BridgeException>(() => factory.Create(Profile(SpeechProviderKind.Fish) with { Model = FishSpeech.PaidModel }, Voice, () => "test-key")
             .SynthesizeAsync("hi", () => { }, CancellationToken.None));
         Assert.Equal(1, handler.Count);

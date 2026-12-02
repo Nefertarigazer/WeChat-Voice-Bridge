@@ -1,7 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0-windows</TargetFramework></PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AudioNativeSource>$(MSBuildProjectDirectory)/Native</AudioNativeSource>
+    <AudioNativeBuild>$(MSBuildProjectDirectory)/$(BaseIntermediateOutputPath)wasapi</AudioNativeBuild>
+    <AudioNativeDll>$(AudioNativeBuild)/$(Configuration)/AudioEngine.dll</AudioNativeDll>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../VoiceBridge.Core/VoiceBridge.Core.csproj" />
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <AudioNativeInput Include="$(AudioNativeSource)/*.cpp;$(AudioNativeSource)/*.h;$(AudioNativeSource)/CMakeLists.txt;$(MSBuildProjectFullPath)" />
+    <None Include="$(AudioNativeDll)" Link="AudioEngine.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildAudioEngine" BeforeTargets="PrepareForBuild" Inputs="@(AudioNativeInput)" Outputs="$(AudioNativeDll)"
+          Condition="'$(OS)' == 'Windows_NT' And '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="cmake -S &quot;$(AudioNativeSource)&quot; -B &quot;$(AudioNativeBuild)&quot; -A x64" />
+    <Exec Command="cmake --build &quot;$(AudioNativeBuild)&quot; --config $(Configuration) --target AudioEngine -- /m:1 /nr:false" />
+  </Target>
 </Project>

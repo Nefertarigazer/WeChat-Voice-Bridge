@@ -1,6 +1,7 @@
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using System.Runtime.InteropServices;
 using VoiceBridge.Core;
 
 namespace VoiceBridge.Audio;
@@ -10,6 +11,7 @@ public sealed record OutputDevice(string Id, string Name);
 public sealed class WindowsPlayer : IPlayer
 {
     private readonly object outputGate = new();
+    private readonly NativePlayer? native;
     private WasapiOut? active;
     private VolumeSampleProvider? activeVolume;
     private string selectedDevice;
@@ -18,16 +20,28 @@ public sealed class WindowsPlayer : IPlayer
     public WindowsPlayer(string deviceId, float volume)
     {
         selectedDevice = deviceId;
-        selectedVolume = Math.Clamp(volume, 0, 1);
+        selectedVolume = ClampVolume(volume);
+        if (UseNativeBackend) native = new NativePlayer(selectedDevice, selectedVolume);
     }
 
-    public void SelectDevice(string deviceId) => Volatile.Write(ref selectedDevice, deviceId);
+    public static bool UseNativeBackend { get; } = RuntimeInformation.ProcessArchitecture == Architecture.X64 &&
+        !string.Equals(Environment.GetEnvironmentVariable("WVB_AUDIO_BACKEND"), "naudio", StringComparison.OrdinalIgnoreCase);
+
+    public void SelectDevice(string deviceId)
+    {
+        Volatile.Write(ref selectedDevice, deviceId);
+        native?.SelectDevice(deviceId);
+    }
+
+    private static float ClampVolume(float value) => float.IsNaN(value) ? 0 : Math.Clamp(value, 0, 1);
 
     public void SetVolume(float volume)
     {
+        volume = ClampVolume(volume);
+        native?.SetVolume(volume);
         lock (outputGate)
         {
-            selectedVolume = Math.Clamp(volume, 0, 1);
+            selectedVolume = volume;
             if (activeVolume != null)
                 activeVolume.Volume = selectedVolume;
         }
@@ -65,6 +79,11 @@ public sealed class WindowsPlayer : IPlayer
         try
         {
             token.ThrowIfCancellationRequested();
+            if (native != null)
+            {
+                await native.PlayAsync(audio, startIfCurrent, token);
+                return;
+            }
             if (audio.Pcm != null)
             {
                 await PlayPcmAsync(audio.Pcm, startIfCurrent, token);
@@ -76,6 +95,10 @@ public sealed class WindowsPlayer : IPlayer
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
         catch (BridgeException) { throw; }
+        catch (DllNotFoundException)
+        {
+            throw new BridgeException("缺少 AudioEngine.dll。可设 WVB_AUDIO_BACKEND=naudio 后重启使用兼容播放。");
+        }
         catch (Exception)
         {
             throw new BridgeException("播放失败，请检查音频格式或输出设备。后续消息会重新连接设备。");
@@ -162,6 +185,7 @@ public sealed class WindowsPlayer : IPlayer
 
     public void Stop()
     {
+        native?.Stop();
         lock (outputGate)
         {
             try { active?.Stop(); }

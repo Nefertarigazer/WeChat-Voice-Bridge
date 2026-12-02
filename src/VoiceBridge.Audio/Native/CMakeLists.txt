@@ -1,0 +1,25 @@
+cmake_minimum_required(VERSION 3.20)
+project(VoiceBridgeAudio LANGUAGES CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "AudioEngine requires the x64 MSVC toolchain and Windows SDK.")
+endif()
+
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(AudioEngine SHARED WasapiEngine.cpp)
+target_compile_features(AudioEngine PRIVATE cxx_std_17)
+# The cache-line padding in RingBuffer is intentional.
+target_compile_options(AudioEngine PRIVATE /W4 /WX /wd4324 /permissive-)
+target_compile_definitions(AudioEngine PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+target_link_libraries(AudioEngine PRIVATE ole32 uuid avrt)
+
+option(VOICEBRIDGE_NATIVE_TESTS "Build the standalone ring and fade checks" OFF)
+if(VOICEBRIDGE_NATIVE_TESTS)
+    enable_testing()
+    add_executable(AudioEngineTests ../../../tests/VoiceBridge.Audio.Native/RingBufferTests.cpp)
+    target_compile_features(AudioEngineTests PRIVATE cxx_std_17)
+    target_compile_options(AudioEngineTests PRIVATE /W4 /WX /wd4324 /permissive-)
+    target_include_directories(AudioEngineTests PRIVATE .)
+    add_test(NAME RingAndFade COMMAND AudioEngineTests)
+    set_tests_properties(RingAndFade PROPERTIES TIMEOUT 10)
+endif()

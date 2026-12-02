@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/VoiceBridge.Audio/VoiceBridge.Audio.csproj" />
+    <ProjectReference Include="../../src/VoiceBridge.FishAudio/VoiceBridge.FishAudio.csproj" />
+  </ItemGroup>
+</Project>

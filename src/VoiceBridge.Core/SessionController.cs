@@ -350,9 +350,16 @@ public sealed class SessionController : IAsyncDisposable
             return new([]);
         work.SentAt = Stopwatch.GetTimestamp();
         void FirstAudio() => Record(session, new("收到首个有效音频帧", Milliseconds: Stopwatch.GetElapsedTime(work.SentAt).TotalMilliseconds));
-        return speech is IMessageSpeech routed
+        var audio = speech is IMessageSpeech routed
             ? await routed.SynthesizeAsync(work.Message, text, FirstAudio, token)
             : await speech.SynthesizeAsync(text, FirstAudio, token);
+        if (audio.Pcm is not { } pcm) return audio;
+        return audio with { Pcm = (consume, cancellation) =>
+        {
+            // A lazy stream makes its actual request when playback reaches it.
+            work.SentAt = Stopwatch.GetTimestamp();
+            return pcm(consume, cancellation);
+        } };
     }
 
     private static bool IsStaleReminder(Session session, ChatMessage message) =>
