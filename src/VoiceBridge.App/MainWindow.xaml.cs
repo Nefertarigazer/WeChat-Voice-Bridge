@@ -36,7 +36,7 @@ namespace VoiceBridge.App;
 public partial class MainWindow : Window
 {
 
-    private readonly SessionController controller = new();
+    private readonly SessionController controller = new(TimeSpan.FromMilliseconds(30));
     private readonly HttpClient http;
     private readonly Forms.NotifyIcon? tray;
     private Stream? trayIconStream;

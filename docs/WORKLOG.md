@@ -2,6 +2,12 @@
 
 记录本次会话中实际完成、构建与验证过的改动。用户可见的精简版在 `src/VoiceBridge.App/ReleaseHistory.cs`；接手说明见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)。
 
+## 本地改造 · 第 1 步 同联系人合并窗口（2026-12-02）
+
+- WPF 的 `SessionController` 启用 30 ms 窗口。连续到达的同联系人普通消息可共用一次播报，逐条准备词库文本。不同联系人、提醒和隐私提示保有各自的顺序与规则。每条已接收消息仍单独通知记录与提醒跟踪。
+- 改动文件为 `SessionController.cs`、`MainWindow.xaml.cs`、`MultiSessionTests.cs`。Release 0 警告、0 错误，配置副本的 Python 3.12 后，会话与提醒相关 15/15。另用随包 Edge helper 实测两条固定中文文本，联网用例 1/1。
+- 第 1 步代码已落地。下一节补齐原生源码门禁，并复验合成 fixture、会话隔离、更新和本地安装包。
+
 ## 本地改造 · 第 1 步 原生输出与 PCM 工厂（2026-12-02）
 
 - 先用 1.9.0 原有 `WindowsPlayer` 测 NAudio。固定 SAPI 语音、Fish 协议模拟响应、默认 Realtek 输出。用 `tools/AudioBenchmark` 的进程限定 WASAPI 回环按包的 QPC 计算瞬态首音，5 次热跑中位数 1,835.912 ms。

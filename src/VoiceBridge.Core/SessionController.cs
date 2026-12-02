@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Threading.Channels;
 
 namespace VoiceBridge.Core;
@@ -7,10 +8,19 @@ public sealed class SessionController : IAsyncDisposable
 {
     private const int MaxTextLength = SpeechText.MaximumLength;
     private readonly object gate = new();
+    private readonly TimeSpan contactMergeWindow;
     private Session? current;
     private long generation;
     private bool disposed;
     private BridgeStatus status = new(BridgeState.Idle, 0, "等待开始", null);
+
+    public SessionController() : this(TimeSpan.Zero) { }
+
+    public SessionController(TimeSpan contactMergeWindow)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(contactMergeWindow, TimeSpan.Zero);
+        this.contactMergeWindow = contactMergeWindow;
+    }
 
     public BridgeStatus Status { get { lock (gate) return status; } }
     public SessionStamp? ActiveStamp { get { lock (gate) return current?.Stamp; } }
@@ -42,11 +52,12 @@ public sealed class SessionController : IAsyncDisposable
                 string.IsNullOrWhiteSpace(reminder.Key) || string.IsNullOrWhiteSpace(reminder.Text) ||
                 reminder.Text.Length > MaxTextLength)
                 return false;
-            if (!session.Queue.Writer.TryWrite(reminder))
+            if (!session.Queue.Writer.TryWrite(new(reminder, 0, TimeSpan.Zero)))
             {
                 Processed?.Invoke(new("队列已满，跳过提醒"));
                 return false;
             }
+            session.BatchTail = null;
             Set(status.State, status.Pending + 1, status.Activity, null);
             return true;
         }
@@ -135,6 +146,7 @@ public sealed class SessionController : IAsyncDisposable
             ++session.QueueEpoch;
             session.Chunks.Clear();
             session.Merging.Clear();
+            session.BatchTail = null;
             if (session.Prefetched is { } pending) _ = pending.Stop.CancelAsync();
             while (session.Queue.Reader.TryRead(out _)) { }
             Set(status.State, 0, status.Activity, status.Error);
@@ -210,6 +222,7 @@ public sealed class SessionController : IAsyncDisposable
         session.AudioStop = Task.Run(session.Player.Stop);
         while (session.Queue.Reader.TryRead(out _)) { }
         session.Merging.Clear();
+        session.BatchTail = null;
     }
 
     private Admission Admit(Session session, ChatMessage message)
@@ -239,15 +252,22 @@ public sealed class SessionController : IAsyncDisposable
                 throw new BridgeException("本次会话消息数已达上限，请重新开始。", true);
             var merging = message.Text.Length <= MaxTextLength && Merge is { } merge && merge(message);
             if (merging && session.Merging.TryGetValue(message.ConversationId, out var group))
-                group.Count++;
-            else
             {
-                if (message.Text.Length > MaxTextLength || !session.Queue.Writer.TryWrite(message))
+                group.Count++;
+                session.BatchTail = null;
+            }
+            else if (merging || session.BatchTail?.TryAppend(message, receivedAt) != true)
+            {
+                var window = merging || message.Kind != MessageKind.Chat || message.Cue != null
+                    ? TimeSpan.Zero : contactMergeWindow;
+                var queued = new QueuedMessage(message, receivedAt, window);
+                if (message.Text.Length > MaxTextLength || !session.Queue.Writer.TryWrite(queued))
                 {
                     Processed?.Invoke(new(message.Text.Length > MaxTextLength ? "跳过超长消息" : "队列已满，跳过新消息"));
                     return Admission.Dropped;
                 }
                 if (merging) session.Merging[message.ConversationId] = new(message);
+                session.BatchTail = window > TimeSpan.Zero ? queued : null;
                 Set(status.State, status.Pending + 1, status.Activity, null);
             }
             Received?.Invoke(message);
@@ -269,6 +289,26 @@ public sealed class SessionController : IAsyncDisposable
         public ChatMessage First { get; } = first;
         public int Count { get; set; } = 1;
     }
+
+    private sealed class QueuedMessage(ChatMessage first, long receivedAt, TimeSpan window)
+    {
+        private int textLength = first.Text.Length;
+        public ChatMessage First { get; } = first;
+        public List<ChatMessage>? Partners { get; private set; }
+        public TimeSpan Remaining => window == TimeSpan.Zero ? TimeSpan.Zero : window - Stopwatch.GetElapsedTime(receivedAt);
+
+        public bool TryAppend(ChatMessage message, long arrival)
+        {
+            if (message.ConversationId != First.ConversationId || message.Kind != MessageKind.Chat || message.Cue != null ||
+                Stopwatch.GetElapsedTime(receivedAt, arrival) >= window ||
+                message.Text.Length >= MaxTextLength - textLength)
+                return false;
+            (Partners ??= []).Add(message);
+            textLength += message.Text.Length + 1;
+            return true;
+        }
+    }
+
     private sealed class Work(ChatMessage message, long epoch, CancellationToken token)
     {
         public string Key => MessageIdentity(message);
@@ -276,6 +316,7 @@ public sealed class SessionController : IAsyncDisposable
         public long Epoch => epoch;
         /// <summary>A later part of a long text: the cue already played before the first part.</summary>
         public bool Continuation { get; init; }
+        public List<ChatMessage>? Partners { get; init; }
         public CancellationTokenSource Stop { get; } = CancellationTokenSource.CreateLinkedTokenSource(token);
         public Task<AudioData> Audio { get; set; } = null!;
         public long SentAt { get; set; }
@@ -287,14 +328,18 @@ public sealed class SessionController : IAsyncDisposable
         {
             Work? work = null;
             Chunk? chunk = null;
+            var delay = TimeSpan.Zero;
             lock (gate)
             {
                 if (!IsRunning(session)) return null;
                 while (session.Chunks.TryDequeue(out var candidate))
                     if (!session.Skipped.Contains(MessageIdentity(candidate.Message))) { chunk = candidate; break; }
                 if (chunk != null) work = new(chunk.Message, session.QueueEpoch, session.Token) { Continuation = true };
-                else if (session.Queue.Reader.TryRead(out var message))
+                else if (session.Queue.Reader.TryPeek(out var waiting) && (delay = waiting.Remaining) <= TimeSpan.Zero &&
+                    session.Queue.Reader.TryRead(out var queued))
                 {
+                    if (ReferenceEquals(session.BatchTail, queued)) session.BatchTail = null;
+                    var message = queued.First;
                     // Taking the message closes its group: later ones start a new announcement.
                     if (session.Merging.TryGetValue(message.ConversationId, out var group) &&
                         ReferenceEquals(group.First, message))
@@ -302,7 +347,8 @@ public sealed class SessionController : IAsyncDisposable
                         session.Merging.Remove(message.ConversationId);
                         if (group.Count > 1) message = message with { Merged = group.Count };
                     }
-                    work = new(message, session.QueueEpoch, session.Token);
+                    if (queued.Partners is { } partners) message = message with { Merged = partners.Count + 1 };
+                    work = new(message, session.QueueEpoch, session.Token) { Partners = queued.Partners };
                     Set(status.State, Math.Max(0, status.Pending - 1), status.Activity, null);
                 }
                 if (work != null) session.Prefetched = work;
@@ -311,6 +357,11 @@ public sealed class SessionController : IAsyncDisposable
             {
                 work.Audio = BuildAudioAsync(session, work, chunk);
                 return work;
+            }
+            if (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay.TotalMilliseconds < 1 ? TimeSpan.FromMilliseconds(1) : delay, session.Token);
+                continue;
             }
             if (!await session.Queue.Reader.WaitToReadAsync(session.Token)) return null;
         }
@@ -327,6 +378,18 @@ public sealed class SessionController : IAsyncDisposable
             // A reminder is composed by the app and already final; only chat text is re-rendered.
             text = session.PrepareSpeech is null || work.Message.Kind == MessageKind.Reminder
                 ? work.Message.Text : await session.PrepareSpeech(work.Message, token);
+            if (work.Partners is { } partners)
+            {
+                var combined = new StringBuilder(text);
+                foreach (var partner in partners)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var prepared = session.PrepareSpeech is null ? partner.Text : await session.PrepareSpeech(partner, token);
+                    combined.Append('\n').Append(prepared);
+                    if (combined.Length > MaxTextLength) throw new BridgeException("合并朗读文字超过两万字。");
+                }
+                text = combined.ToString();
+            }
             token.ThrowIfCancellationRequested();
             if (speech is IMessageSpeechResolver resolver)
             {
@@ -492,13 +555,14 @@ public sealed class SessionController : IAsyncDisposable
         public Task Completion { get; set; } = Task.CompletedTask;
         public Task Cancellation { get; set; } = Task.CompletedTask;
         public Task AudioStop { get; set; } = Task.CompletedTask;
-        public Channel<ChatMessage> Queue { get; } = Channel.CreateBounded<ChatMessage>(new BoundedChannelOptions(capacity)
+        public Channel<QueuedMessage> Queue { get; } = Channel.CreateBounded<QueuedMessage>(new BoundedChannelOptions(capacity)
         {
             SingleWriter = true, FullMode = BoundedChannelFullMode.Wait
         });
         public Queue<Chunk> Chunks { get; } = new();
         /// <summary>Per chat, the queued privacy announcement later messages are merged into.</summary>
         public Dictionary<string, MergeGroup> Merging { get; } = new(StringComparer.Ordinal);
+        public QueuedMessage? BatchTail { get; set; }
         public HashSet<string> Skipped { get; } = new(StringComparer.Ordinal);
         public long QueueEpoch { get; set; }
         public Work? Prefetched { get; set; }

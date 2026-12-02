@@ -13,6 +13,33 @@ public sealed class MultiSessionTests
         new(key, Account, peer, Direction.Incoming, true, text, 10);
 
     [Fact]
+    public async Task SameContactMessagesWithinWindowMergeInOrderWithoutCrossingAnotherContact()
+    {
+        await using var controller = new SessionController(TimeSpan.FromMilliseconds(30));
+        var source = new ProbeSource();
+        var speech = new RoutedProbe();
+        var player = new SerialPlayer();
+        var accepted = new ConcurrentQueue<string>();
+        controller.Received += message => accepted.Enqueue(message.Key);
+        controller.Start(Targets, true, 30, false, () => source, speech, player,
+            (message, _) => Task.FromResult("[" + message.Text + "]"));
+        source.Ready.SetResult();
+        await Until(() => source.LateDelivery != null);
+        source.LateDelivery!(Incoming("friend-a", "warmup", "准备"));
+        await Until(() => Volatile.Read(ref player.Completed) == 1);
+        var first = Incoming("friend-a", "a1", "甲");
+        var second = Incoming("friend-a", "a2", "乙");
+        var other = Incoming("friend-b", "b1", "丙");
+        var afterOther = Incoming("friend-a", "a3", "丁");
+        var admit = source.LateDelivery!;
+        var admissions = new[] { admit(first), admit(second), admit(other), admit(afterOther) };
+        await Until(() => Volatile.Read(ref player.Completed) >= 4);
+        Assert.Equal([Admission.Accepted, Admission.Accepted, Admission.Accepted, Admission.Accepted], admissions);
+        Assert.Equal(["warmup", "a1", "a2", "b1", "a3"], accepted);
+        Assert.Equal(["[甲]\n[乙]", "[丙]", "[丁]"], speech.Calls.Skip(1).Select(call => call.Text));
+    }
+
+    [Fact]
     public async Task SameKeyAndTextFromTwoContactsRemainDistinctAndRouteToTheSender()
     {
         await using var controller = new SessionController();
