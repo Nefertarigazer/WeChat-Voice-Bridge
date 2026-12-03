@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -14,7 +14,13 @@ internal static class ReleaseHistory
 {
     public static IReadOnlyList<ReleaseEntry> Entries { get; } = Array.AsReadOnly(new[]
     {
-        new ReleaseEntry("1.9.0", "小米 MiMo 语音合成与音色克隆", new[]
+        new ReleaseEntry("1.10.0", "Fish Audio 模型目录改为动态获取", new[]
+{
+"Fish Audio 的模型列表改为从官方文档自动获取：哪些模型在售、接口接受哪些 id、哪些已经退役，都会在启动后自动合并，厂商新增或下架模型不必等软件更新。",
+"打开软件时先用上次的缓存，联网刷新在后台进行，不会拖慢启动；网络不通或官方文档改版时，继续使用缓存或内置目录，已保存的旧模型也不会丢。",
+"已经退役的模型不再出现在新的选择列表里；编辑旧服务时，当前保存的模型仍会显示为未勾选卡片，不会悄悄改掉你的设置。"
+}),
+new ReleaseEntry("1.9.0", "小米 MiMo 语音合成与音色克隆", new[]
         {
             "新增小米 MiMo 语音服务，支持九种预置音色，也可以选择本地 MP3 或 WAV 参考录音创建克隆音色。",
             "使用克隆音色时，每次合成都会把参考录音发送到小米 MiMo 云端。请保留音色所用的录音文件。"

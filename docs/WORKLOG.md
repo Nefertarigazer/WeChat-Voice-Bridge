@@ -4,6 +4,15 @@
 
 ---
 
+## 1.10.0 · 节 1 升版与全量回归（2026-12-03）
+
+- 用户要求：把 Fish 动态模型目录这次改动发版上线，版本定为 1.10.0；只动原版，简历版不碰；任何提交都不含任务前已暂存的 `docs/TASK-MIMO-TTS.md`。
+- 版本与文案：`Directory.Build.props` → **1.10.0**（FileVersion 1.10.0.0）；`src/VoiceBridge.App/ReleaseHistory.cs` 新增 1.10.0 用户说明；`README.md` 版本徽章与 ZIP/Setup 链接同步 1.10.0；`docs/PROJECT-BRIEF.md` §4 源码版本同步。`docs/TASK-MIMO-TTS.md` 保持 staged，不入提交。
+- 验证：`scripts\Test.ps1` Release 构建 **0 警告、0 错误**，.NET **383/383 PASS**（trx total=383/executed=383/passed=383/failed=0/skipped=0），Python 55（13 通过 + 42 既有 SQLCipher 跳过）PASS；wx-multi **58/58 PASS**；`scripts\Verify-Source.ps1` PASS。
+- 未完成：ZIP/Setup 打包、16 路分块上传 A1、公网复核、切 latest.json（严格六字段）与官网首页、创建 GitHub Release v1.10.0、写 `release-1.10.0-report.md` 均待做；真实 Fish Key 合成、完整 WPF 手点、真实 24 小时缓存过期未验证。
+- 续跑点：从本提交构建 ZIP/Setup，按 16 路分块上传 A1，公网复核后写报告并回执。
+
+---
 ## 1.9.0 · 节 13 Fish Audio 模型目录改为动态获取（2026-12-03，未发版）
 
 - 用户要求：原版语音桥的 Fish Audio 模型列表改为动态获取；不要动简历版。

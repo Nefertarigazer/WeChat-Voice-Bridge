@@ -1,4 +1,4 @@
-﻿# 微信语音桥 · 项目总览（给没有聊天记录的接手者）
+# 微信语音桥 · 项目总览（给没有聊天记录的接手者）
 
 > **这是新模型的第一入口。** 本文自包含：不读任何聊天记录，仅凭本文 + 仓库代码 + `docs/` 就能理解项目、约束、发布纪律与当前任务。
 > 最新细节见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/YYYY-MM-DD.md`（2026-11-12 起不入库）。
@@ -58,12 +58,12 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 6. **干完活自己 `git commit`**（用户采纳的 Muse 习惯）。仓库有 remote `origin = https://github.com/Nefertarigazer/WeChat-Voice-Bridge.git`，`master` 跟踪 `origin/master`。
 7. 用户偏好：中文交流；Muse 的恶作剧/吓唬内容要清掉，但**工作、发布、工程记录一律保留**。
 
-## 4. 当前版本与线上状态（2026-12-02，1.9.0 已上线）
+## 4. 当前版本与线上状态（2026-12-03，1.9.0 已上线；1.10.0 发布中）
 
 | 项 | 值 |
 | --- | --- |
 | 线上正式版 | **1.9.0**（发布单 `codex_20261202_010253_917e39`，`publishedAt=2026-12-02T00:06:00Z`，旧清单备份 `latest.json.bak-1.8.6`） |
-| 源码版本 | `Directory.Build.props` = **1.9.0**，安装包与 ZIP 使用 `1236dd8` 构建。新增小米 MiMo 预置音色与参考录音克隆。 |
+| 源码版本 | `Directory.Build.props` = **1.10.0**（发布中），候选包使用本次发布提交构建。新增 Fish Audio 模型目录动态获取。 |
 | 1.9.0 ZIP / Setup | ZIP `93,495,045` 字节 / `a4874e637d9effef8da27afff2368153f833373725250f4f91a931f6c8cd16ae`；Setup `66,225,136` 字节 / `e8553b70e7f9357aaec3f3c7b17e527775e0e3189174963de07fb7077c4d0b7c` |
 | 1.8.6 ZIP / Setup | ZIP `92,215,170` 字节 / `55333dc98734416dcfdc1f1e1db8302db22348e756b46fac3d55550bc3bea1c1`；Setup `67,136,609` 字节 / `aba5228041010db0cf5dc36af4ebd28dbdb9c27831caf95b73d6e0ba5d99792f` |
 | 1.8.5 ZIP / Setup | `92,214,917` 字节 / `81a597d2c49182803f99f8319cb76efe1584208e40837c8d91a4d34530706bd6`；Setup `67,136,269` 字节 / `aa39c3dbcf4886f1c6d60a3a43a26af784b4c9117de67fed5ca5e8439e1b5074` |
