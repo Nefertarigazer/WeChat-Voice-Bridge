@@ -1,17 +1,18 @@
-# 微信语音桥 · 当前交接（2026-12-03，线上 v1.9.0；工作区有未发版的 Fish 模型动态目录改动）
+# 微信语音桥 · 当前交接（2026-12-03，线上 v1.10.0）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
-## 1.10.0 · Fish Audio 动态模型目录发版（2026-12-03，发布进行中）
+## 1.10.0 · Fish Audio 动态模型目录发版（2026-12-03，已发布）
 
 - 版本升至 **1.10.0**：`Directory.Build.props`、`ReleaseHistory.cs`、`README.md` 徽章与两条下载链接、`docs/PROJECT-BRIEF.md` §4 已同步。任何提交都不含任务前已暂存的 `docs/TASK-MIMO-TTS.md`。
 - 全量验证：Release 构建 0 警告 0 错误；.NET 383/383 PASS（trx total=383, passed=383, failed=0）；Python 55（13 通过 + 42 既有 SQLCipher 跳过）PASS；wx-multi 58/58 PASS；`Verify-Source.ps1` PASS。
-- 未完成：ZIP/Setup 打包与上传 A1、公网复核、latest.json（严格六字段）与官网首页切换、GitHub Release v1.10.0、`release-1.10.0-report.md`。
-- 续跑点：从本提交构建 `artifacts\WeChat-Voice-Bridge-V1.10.0-win-x64.zip` 与 `...-Setup.exe`，用 16 路分块上传到 A1 暂存目录，组装并核对 sha256/size 后在 A1 上切换清单与首页，独立公网复核，再建 tag/Release 并写报告。
-- 线上仍为 **1.9.0**（`publishedAt=2026-12-02T00:06:00Z`）。
-- 未验证：真实 Fish Key 合成、完整 WPF 手点、真实 24 小时缓存过期。
+- 发布：提交 `e8c1018` 在 `master`（本地=远端），附注标签 `v1.10.0`（`b91fc066`）与 [GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.0) 均指向该提交。
+- 产物与上线：ZIP 92,235,707 字节 / `cfc3a68f…e46ddbc4`，Setup 67,152,523 字节 / `0de722c9…bd454aef`；16 路分块上传 A1、服务端重组哈希一致后装入 `/var/www/aoliao/voice-bridge/`。`latest.json` 备份为 `latest.json.bak-1.9.0`，新清单 `publishedAt=2026-12-03T13:33:53Z`、严格六字段、公网 200；官网首页备份 `index.html.bak-1100`，3 个链接与显示版本已改为 1.10.0。
+- 独立复核：按公开 URL 全量下载两个产物，SHA-256 与大小均与清单/本地一致；两包 HEAD 均 200。证据见根目录 `release-1.10.0-report.md`。
+- 回滚：把 `latest.json.bak-1.9.0` 与 `index.html.bak-1100` 装回原位即可回到 1.9.0，1.9.0 的两个文件仍在。
+- 未验证：真实 Fish Key 合成、完整 WPF 手点、真实 24 小时缓存过期、全新机器安装/卸载 Setup。
 
 ---
 

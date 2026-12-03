@@ -9,10 +9,22 @@
 - 用户要求：把 Fish 动态模型目录这次改动发版上线，版本定为 1.10.0；只动原版，简历版不碰；任何提交都不含任务前已暂存的 `docs/TASK-MIMO-TTS.md`。
 - 版本与文案：`Directory.Build.props` → **1.10.0**（FileVersion 1.10.0.0）；`src/VoiceBridge.App/ReleaseHistory.cs` 新增 1.10.0 用户说明；`README.md` 版本徽章与 ZIP/Setup 链接同步 1.10.0；`docs/PROJECT-BRIEF.md` §4 源码版本同步。`docs/TASK-MIMO-TTS.md` 保持 staged，不入提交。
 - 验证：`scripts\Test.ps1` Release 构建 **0 警告、0 错误**，.NET **383/383 PASS**（trx total=383/executed=383/passed=383/failed=0/skipped=0），Python 55（13 通过 + 42 既有 SQLCipher 跳过）PASS；wx-multi **58/58 PASS**；`scripts\Verify-Source.ps1` PASS。
-- 未完成：ZIP/Setup 打包、16 路分块上传 A1、公网复核、切 latest.json（严格六字段）与官网首页、创建 GitHub Release v1.10.0、写 `release-1.10.0-report.md` 均待做；真实 Fish Key 合成、完整 WPF 手点、真实 24 小时缓存过期未验证。
-- 续跑点：从本提交构建 ZIP/Setup，按 16 路分块上传 A1，公网复核后写报告并回执。
+- 发布结果见下节；真实 Fish Key 合成、完整 WPF 手点、真实 24 小时缓存过期仍未验证。
+
+## 1.10.0 · 节 2 发布上线与独立复核（2026-12-03）
+
+- 版本提交：`e8c10188d37b5b4ac6e60e96d163d36ff7df357f`（`master`，不含 `docs/TASK-MIMO-TTS.md`），本地与远端一致；附注标签 `v1.10.0`（标签对象 `b91fc066a68738451f2ce53aa7cc5a81a9ff2080`）指向该提交。
+- 产物：ZIP **92,235,707 字节**，SHA-256 `cfc3a68fb9fef761466c80bb4b96386a7cf49dad52ec7b11155ffd60e46ddbc4`；Setup **67,152,523 字节**，SHA-256 `0de722c9f1532b0a5e2f7e7f49d38c4aee44622726f52e86db7c76f0bd454aef`。Setup ProductVersion / FileVersion 均为 `1.10.0`；ZIP 解包 1,993 个文件，抽查主程序、`worker/main.py`、`runtime/python/python.exe` 与发布目录逐字节一致。
+- 上传：PC → A1 走 16 路分块（32 块，3 轮补齐），服务端重组后 SHA-256 与大小和 PC 完全一致；`sudo install` 到 `/var/www/aoliao/voice-bridge/`（`ubuntu:ubuntu 644`），1.9.0 的两个文件保留。
+- 清单：备份 `latest.json.bak-1.9.0`；新清单 `publishedAt=2026-12-03T13:33:53Z`，**严格六字段**（`version`、`publishedAt`、`url`、`sha256`、`size`、`notes`），510 字节；公网 GET 200、`application/json`、`Cache-Control: no-cache`，下载字节 SHA-256 `4f863fee2ce8ff72b58a73cdefc3c6d02a359ef03efdd17e51c044891d829dc2`，与服务端文件一致。
+- 官网：备份 `index.html.bak-1100`；3 个下载链接与显示版本改为 1.10.0（公网 36,971 字节，无 1.9.0 残留），GET 200。
+- 公网全量复核：按公开 URL 以 16 路 Range 下载两个产物再重算，ZIP 92,235,707 / `cfc3a68f…`、Setup 67,152,523 / `0de722c9…`，与清单、本地一致；两包 HEAD 均 200 且 `Content-Length` 匹配。
+- GitHub Release：[v1.10.0](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.0) 已创建，标题「微信语音桥 1.10.0」，两个资产 `uploaded`，大小与本地一致；说明含更新内容、下载链接和校验值。
+- 报告：根目录 `release-1.10.0-report.md`。
+- 未验证（照实标注）：真实 Fish API Key 合成、完整 WPF 界面手点、真实 24 小时缓存过期、全新机器安装/卸载 Setup。
 
 ---
+
 ## 1.9.0 · 节 13 Fish Audio 模型目录改为动态获取（2026-12-03，未发版）
 
 - 用户要求：原版语音桥的 Fish Audio 模型列表改为动态获取；不要动简历版。
