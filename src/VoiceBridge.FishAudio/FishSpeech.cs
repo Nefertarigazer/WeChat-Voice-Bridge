@@ -9,8 +9,8 @@ namespace VoiceBridge.FishAudio;
 
 public sealed class FishSpeech : ISpeech
 {
-    public const string Model = "s2.1-pro-free";
-    public const string PaidModel = "drama-3";
+    public const string Model = SpeechModels.FishFree;
+    public const string PaidModel = SpeechModels.FishDrama;
     private const int MaxBytes = 16 * 1024 * 1024;
     private static readonly Uri Endpoint = new("https://api.fish.audio/v1/tts");
     private readonly HttpClient client;
@@ -53,12 +53,12 @@ public sealed class FishSpeech : ISpeech
         if (!ValidKey(key))
             throw new BridgeException("请先选择一个有效的 Fish API Key。");
         var model = selectModel();
-        if (model is not (Model or PaidModel))
+        if (!FishModelCatalog.IsAccepted(model))
             throw new BridgeException("Fish Audio 模型无效。");
         var voice = selectVoice();
         if (!ValidVoice(voice))
             throw new BridgeException("请先选择一个有效的音色。");
-        if (!streamPcm || model == PaidModel)
+        if (!streamPcm || !FishModelCatalog.IsFree(model))
             return RequestAsync(key, model, voice, text, firstAudio, null, token);
         return Task.FromResult(new AudioData([], Pcm: async (consume, playbackToken) =>
         {
@@ -96,9 +96,9 @@ public sealed class FishSpeech : ISpeech
                     }
 
                     var code = (int)response.StatusCode;
-                    if (model == PaidModel && code == 402)
-                        throw new BridgeException("Drama 3 的余额或计费条件不满足。可切回免费模型。");
-                    if (model == PaidModel)
+                    if (!FishModelCatalog.IsFree(model) && code == 402)
+                        throw new BridgeException("Fish 付费模型的余额或计费条件不满足，可切回免费模型。");
+                    if (!FishModelCatalog.IsFree(model))
                         throw Failure(response.StatusCode);
                     if (code is not 429 && code is not (>= 500 and <= 599))
                         throw Failure(response.StatusCode);

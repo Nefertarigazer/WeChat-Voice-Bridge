@@ -93,6 +93,18 @@ public sealed class ProviderCatalogTests
     }
 
     [Fact]
+    public void RetiredFishModelStaysVisibleWhenItIsTheSavedChoice()
+    {
+        var profile = new SpeechProviderProfile
+        {
+            Kind = SpeechProviderKind.Fish, Preset = "fish", Model = "s1", AvailableModels = []
+        };
+        var preset = ProviderCatalog.For(profile);
+        Assert.Contains(preset.Models, item => item.Id == "s1" && !item.Checked);
+        Assert.Contains(preset.Models, item => item.Id == SpeechModels.FishFree && item.Checked);
+    }
+
+    [Fact]
     public void MiMoOffersBothModelsAndAllPresetVoices()
     {
         var profile = new SpeechProviderProfile { Kind = SpeechProviderKind.MiMo };

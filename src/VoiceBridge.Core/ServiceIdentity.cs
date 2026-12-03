@@ -116,7 +116,7 @@ public static class ServiceIdentity
 /// </summary>
 public static class SpeechModels
 {
-    public const string FishFree = "s2.1-pro-free";
+    public const string FishFree = "s3-pro-free";
     public const string FishDrama = "drama-3";
     public const string MiMoTts = "mimo-v2.5-tts";
     public const string MiMoVoiceClone = "mimo-v2.5-tts-voiceclone";
@@ -134,13 +134,14 @@ public static class SpeechModels
     }
 
     /// <summary>
-    /// The models this key may switch between. Old Fish settings carry no list and
-    /// keep offering the two models they always offered.
+    /// The models this key may switch between. Official Fish settings without a
+    /// saved list follow the live documentation catalog; local fish-speech keeps
+    /// the fixed free/paid pair.
     /// </summary>
     public static string[] Listed(SpeechProviderProfile provider)
     {
         if (provider.Kind == SpeechProviderKind.Fish && provider.AvailableModels is null)
-            return [FishFree, FishDrama];
+            return ProviderCatalog.For(provider).Id == "fish" ? FishModelCatalog.OfferedIds.ToArray() : [FishFree, FishDrama];
         return new[] { Current(provider) }
             .Concat(provider.AvailableModels ?? [])
             .Where(item => !string.IsNullOrWhiteSpace(item))

@@ -84,19 +84,21 @@ public sealed class SpeechProviderFactory : IDisposable
     };
 
     /// <summary>
-    /// The Fish models this key offers. Old settings offer the two they always did;
-    /// an explicit list never silently enables another model, and only models the
-    /// official API documents may ever reach its model header. A local fish-speech
-    /// server picks its model itself, so it offers none.
+    /// The Fish models this key offers. Old settings without a list offer the models
+    /// the official docs currently list; an explicit list never silently enables
+    /// another model. A local fish-speech server picks its model itself, so it
+    /// offers none. Legacy accepted ids keep older settings readable.
     /// </summary>
     public static string[] FishModels(SpeechProviderProfile provider)
     {
-        if (provider.Kind == SpeechProviderKind.Fish && !IsOfficialFish(provider))
-            return [];
-        if (provider.Kind != SpeechProviderKind.Fish || provider.AvailableModels is null)
+        if (provider.Kind != SpeechProviderKind.Fish)
             return [FishSpeech.Model, FishSpeech.PaidModel];
+        if (!IsOfficialFish(provider))
+            return [];
+        if (provider.AvailableModels is null)
+            return FishModelCatalog.OfferedIds.ToArray();
         var models = provider.AvailableModels.Distinct(StringComparer.Ordinal).ToArray();
-        if (models.Length == 0 || models.Any(model => !ProviderCatalog.FishModelIds.Contains(model)))
+        if (models.Length == 0 || models.Any(model => !FishModelCatalog.IsAccepted(model)))
             throw new BridgeException("Fish 可用模型无效，请在语音服务中重新选择。");
         return models;
     }

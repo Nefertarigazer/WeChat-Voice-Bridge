@@ -12,10 +12,10 @@ namespace VoiceBridge.Tests;
 public sealed class ProviderTests
 {
     [Fact]
-    public void OlderFishSettingsOfferBothModelsWithoutChangingTheActiveOne()
+    public void OlderFishSettingsOfferTheDocumentedModelsWithoutChangingTheActiveOne()
     {
         var profile = Profile(SpeechProviderKind.Fish);
-        Assert.Equal(new[] { FishSpeech.Model, FishSpeech.PaidModel }, SpeechProviderFactory.FishModels(profile));
+        Assert.Equal(ProviderCatalog.FishModelIds, SpeechProviderFactory.FishModels(profile));
         Assert.Equal(FishSpeech.Model, profile.Model);
     }
 

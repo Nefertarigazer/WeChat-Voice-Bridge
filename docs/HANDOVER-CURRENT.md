@@ -1,8 +1,21 @@
-# 微信语音桥 · 当前交接（2026-12-02，源码与线上 v1.9.0）
+# 微信语音桥 · 当前交接（2026-12-03，线上 v1.9.0；工作区有未发版的 Fish 模型动态目录改动）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
+
+## 未发版 · Fish Audio 模型目录动态获取（2026-12-03）
+
+- 用户要求：原版语音桥的 Fish Audio 模型列表直接改为动态获取；不要动简历版。只改原版，未碰 `D:\li167\WeChat-Voice-Bridge-resume-rebuild\`。
+- 研究结论：Fish 没有专门的 TTS 引擎列表接口；`GET /model` 是用户音色库（OpenAPI summary `List Models`，查询参数 title/tag/self/author_id/language 等），**不是** TTS 引擎清单。实际改为合并三个官方文档：`POST /v1/tts` 的 `model` enum（API 接受 id）、`pricing-and-rate-limits.md` 的 TTS 表格（当前在售）、`deprecations.md`（退役隐藏）。
+- 实现：新增 `src/VoiceBridge.Core/FishModels.cs` 和 `src/VoiceBridge.FishAudio/FishModelSource.cs`；定价页为 Offered 主来源，退役 id 从 Offered 隐藏但仍在 Accepted，旧设置可读；编辑旧服务时当前保存值即使已退役也会以未勾选卡片留在列表里，避免打开设置再保存时被静默改掉。启动 `App.OnStartup` 先读缓存，再后台 `RefreshIfStaleAsync(24h)`，不阻塞首帧；缓存位于 `%LOCALAPPDATA%\WeChatVoiceBridge\fish-models.json`，schema 1。网络/文档失败时保留缓存或内置默认；本地 fish-speech 仍不列模型。
+- 同步修改 `ProviderCatalog`、`ServiceIdentity`、`SpeechProviderFactory`、`FishSpeech`、`LocalSettings`、`ProfileEditors`、`App.xaml.cs` 及 `ProviderTests`、`FishTests`；新增 `FishModelSourceTests`。详细文件、来源依据和未验证项见根目录 `report.md`。
+- 联调发现并修复真实数据陷阱：退役页 NOTE 推荐 `s3-pro`，旧实现会把它误当退役；退役页同时含 ASR `transcribe-1`，不能进入 TTS Accepted。现在只解析 `## Deprecated Models` 下的列表/表格行且每行只取第一个 id，并把 ASR 排除出 Accepted。回归测试已覆盖。
+- 验证：`scripts\Test.ps1` Release 构建 0 警告 0 错误、.NET **383/383 PASS**、Python 55（13 通过 + 42 既有 SQLCipher 跳过）PASS；`tests/wx-multi/test_audited_wechat_keys.py` **58/58 PASS**；`scripts\Verify-Source.ps1` PASS；真实官方文档抓取约 0.3 秒，得到在售 `s3-pro-free`/`s3-pro`/`drama-3`/`s2.1-pro`/`s2-pro`，退役 `s1`/`transcribe-1`/`s2.1-pro-free`/`speech-1.6`/`speech-1.5`，`transcribe-1` 不在 TTS Accepted。
+- 未完成：**未升版本、未打包、未推送、未发布**；未用真实 Fish Key 做合成；未手点完整 WPF 设置页；未等待真实 24 小时验证缓存过期。线上仍为 1.9.0。
+- 续跑点：用户确认发版后，按 `AGENTS.md` 升 `Directory.Build.props`、补 `ReleaseHistory.cs` 与 `PROJECT-BRIEF.md` §4，再全量验证并交 Muse。当前代码与记录应同处本节提交。工作区原有的 `docs/TASK-MIMO-TTS.md` 是任务前的 staged 文档，未修改、未纳入本节提交。
+
+---
 
 ## 1.9.0 · 小米 MiMo 语音合成与音色克隆（已上线，双包公网核验通过）
 

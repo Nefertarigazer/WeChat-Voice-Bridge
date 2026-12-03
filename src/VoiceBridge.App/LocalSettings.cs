@@ -28,7 +28,7 @@ internal sealed record LocalSettings
     public double Volume { get; init; } = 0.7;
     public bool Preview { get; init; } = true;
     public bool StreamPcm { get; init; }
-    public string FishModel { get; init; } = "s2.1-pro-free";
+    public string FishModel { get; init; } = FishModelCatalog.DefaultModel;
     public WatchMode Watch { get; init; } = WatchMode.EventDriven;
     public int Poll { get; init; } = 1000;
     public int Coalesce { get; init; } = 30;

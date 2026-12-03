@@ -15,7 +15,7 @@ public sealed class FishTests
         {
             Assert.Equal("https://api.fish.audio/v1/tts", request.RequestUri!.AbsoluteUri);
             Assert.Equal(HttpMethod.Post, request.Method);
-            Assert.Equal("s2.1-pro-free", Assert.Single(request.Headers.GetValues("model")));
+            Assert.Equal(FishSpeech.Model, Assert.Single(request.Headers.GetValues("model")));
             Assert.Equal(new AuthenticationHeaderValue("Bearer", "unit-key"), request.Headers.Authorization);
             using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
             Assert.Equal("你好", json.RootElement.GetProperty("text").GetString());

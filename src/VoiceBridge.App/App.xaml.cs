@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using VoiceBridge.Core;
+using VoiceBridge.FishAudio;
 
 namespace VoiceBridge.App;
 
@@ -59,6 +60,9 @@ public partial class App : Application
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeChatVoiceBridge");
         // Capture this before the main window initializes settings for a new installation.
         var existingUser = File.Exists(Path.Combine(dataDirectory, "settings.json"));
+        // Apply the last successful refresh before any window can open the
+        // picker; the fetch below only replaces it once the network answers.
+        FishModelRefresh.Load();
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Services.AddSingleton(_ => new HttpClient(new HttpClientHandler
         {
@@ -66,7 +70,11 @@ public partial class App : Application
         }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan });
         host = builder.Build();
         host.Start();
-        var window = new MainWindow(host.Services.GetRequiredService<HttpClient>(), updateNotice);
+        var http = host.Services.GetRequiredService<HttpClient>();
+        // Never block the first frame on the official docs; a failed refresh
+        // leaves the cached or built-in catalog in place.
+        _ = FishModelRefresh.RefreshIfStaleAsync(http, TimeSpan.FromHours(24));
+        var window = new MainWindow(http, updateNotice);
         MainWindow = window;
         // Only runs once the main window is actually visible. During the 1.4.8
         // update handoff the window stays hidden, so no gate can reveal it. The

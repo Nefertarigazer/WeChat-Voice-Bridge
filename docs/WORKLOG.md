@@ -1,6 +1,21 @@
-﻿# 工作日志（按版本）
+# 工作日志（按版本）
 
 记录本次会话中实际完成、构建与验证过的改动。用户可见的精简版在 `src/VoiceBridge.App/ReleaseHistory.cs`；接手说明见 [HANDOVER-CURRENT.md](HANDOVER-CURRENT.md)。
+
+---
+
+## 1.9.0 · 节 13 Fish Audio 模型目录改为动态获取（2026-12-03，未发版）
+
+- 用户要求：原版语音桥的 Fish Audio 模型列表改为动态获取；不要动简历版。
+- 研究结论：Fish 没有专门的 TTS 引擎列表接口；`GET /model` 是用户音色模型库（OpenAPI summary `List Models`，参数为 title/tag/self/author_id/language 等），不能当 TTS 模型目录。实际采用三个官方来源合并：`POST /v1/tts` 的 `model` enum（API 可接受的 id）、`pricing-and-rate-limits.md` 的 TTS 表格（当前在售）、`deprecations.md`（退役隐藏）。
+- 新增 `FishModels.cs`（不可变快照、归一化、免费/付费与默认勾选、兼容性合并）和 `FishModelSource.cs`（并行抓取、解析、24 小时缓存、启动刷新）。定价页是 Offered 的主来源；退役 id 从 Offered 隐藏但仍留在 Accepted，旧设置可读。
+- 启动接入：`App.OnStartup` 先读缓存，再后台 `RefreshIfStaleAsync(24h)`；网络失败、坏缓存、文档格式变化均保留缓存或内置默认，不阻塞首帧。缓存位置 `%LOCALAPPDATA%\WeChatVoiceBridge\fish-models.json`。本地 fish-speech 仍不列模型。
+- 同步改 `ProviderCatalog`、`ServiceIdentity`、`SpeechProviderFactory`、`FishSpeech`、`LocalSettings`、`ProfileEditors` 和对应测试基线；新增 `FishModelSourceTests`。编辑旧 Fish 服务时，当前保存值即使已退役也会以未勾选卡片留在模型列表里，避免打开设置再保存时被静默改掉。
+- 联调发现并修复两处真实数据陷阱：退役页的 NOTE 会推荐 `s3-pro`，旧解析会把它误当退役；退役页同时含 ASR `transcribe-1`，不能进入 TTS 的 Accepted。现在只解析 `## Deprecated Models` 下的列表/表格项且每行只取第一个 id，并把 ASR id 排除出 Accepted。
+- 改动文件：`src/VoiceBridge.Core/FishModels.cs`（新）、`src/VoiceBridge.FishAudio/FishModelSource.cs`（新）、`tests/VoiceBridge.Tests/FishModelSourceTests.cs`（新）、`src/VoiceBridge.Core/ProviderCatalog.cs`、`src/VoiceBridge.Core/ServiceIdentity.cs`、`src/VoiceBridge.FishAudio/SpeechProviderFactory.cs`、`src/VoiceBridge.FishAudio/FishSpeech.cs`、`src/VoiceBridge.App/LocalSettings.cs`、`src/VoiceBridge.App/ProfileEditors.cs`、`src/VoiceBridge.App/App.xaml.cs`、`tests/VoiceBridge.Tests/ProviderTests.cs`、`tests/VoiceBridge.Tests/FishTests.cs`；新增根目录 `report.md`。
+- 验证：`scripts\Test.ps1` Release 构建 0 警告 0 错误、.NET **383/383 PASS**、Python 55（13 通过 + 42 既有 SQLCipher 跳过）PASS；wx-multi **58/58 PASS**；`scripts\Verify-Source.ps1` PASS；真实官方文档 `FetchAsync` 联调约 0.3 秒，得到在售 `s3-pro-free`/`s3-pro`/`drama-3`/`s2.1-pro`/`s2-pro`，退役 `s1`/`transcribe-1`/`s2.1-pro-free`/`speech-1.6`/`speech-1.5`。
+- 未完成：未升版本、未打包、未推送、未发布；未用真实 Fish Key 做合成；未手点完整 WPF 设置页；未等待真实 24 小时验证缓存过期。发布仍须走 Muse。
+- 下一节：若用户确认发版，按 AGENTS 规则升版本、补 ReleaseHistory、全量验证后交 Muse。
 
 ---
 

@@ -123,15 +123,10 @@ public static class ProviderCatalog
             KeyUrl = "https://fish.audio/app/api-keys/",
             DocsUrl = "https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech",
             VoicesUrl = "https://fish.audio/",
-            Models =
-            [
-                new(SpeechModels.FishFree, "S2.1 Pro · 免费", "免费，公平使用限额，不保证延迟"),
-                new("s2.1-pro", "S2.1 Pro · 付费", "官方推荐的付费模型", false),
-                new("s2-pro", "S2 Pro · 付费", "上一代付费模型", false),
-                new(SpeechModels.FishDrama, "Drama 3 · 付费", "表现力更强的付费模型")
-            ],
+            Models = FishModelCatalog.Offered
+                .Select(item => new CatalogModel(item.Id, item.Label, item.Note, item.Checked)).ToArray(),
             VoiceLabel = "Voice ID", VoiceHint = "在 Fish 音色页面复制 32 位 ID（reference_id）",
-            Notes = ["每次请求都明确发送所选模型，免费模型失败时不会改用付费模型。", "s1 模型将于 2026-12-31 退役，因此不再提供。"]
+            Notes = ["模型列表从 Fish 官方文档动态获取；启动时自动刷新，失败沿用上次结果。", "每次请求都明确发送所选模型，免费模型失败时不会改用付费模型。", "已停用的模型不再提供，旧配置仍可读取。"]
         },
         new()
         {
@@ -521,11 +516,11 @@ public static class ProviderCatalog
     public static ProviderPreset For(SpeechProviderProfile provider)
     {
         if (Find(provider.Preset) is { } stored)
-            return stored;
+            return WithLiveFishModels(stored, provider);
         var vendor = ServiceIdentity.Of(provider);
         if (Find(vendor) is { } byVendor && byVendor.Kind == provider.Kind)
-            return byVendor;
-        return provider.Kind switch
+            return WithLiveFishModels(byVendor, provider);
+        var preset = provider.Kind switch
         {
             SpeechProviderKind.Fish => Find(vendor == ServiceIdentity.Fish ? "fish" : "fish-speech")!,
             SpeechProviderKind.AzureSpeech => Find("azure")!,
@@ -541,9 +536,30 @@ public static class ProviderCatalog
                 ? "minimax-global" : "minimax-cn")!,
             _ => Find(OpenAiCompatibleId)!
         };
+        return WithLiveFishModels(preset, provider);
     }
 
-    /// <summary>Known Fish model ids; any other value must never reach the model header.</summary>
-    public static IReadOnlyList<string> FishModelIds { get; } =
-        Find("fish")!.Models.Select(item => item.Id).ToArray();
+    /// <summary>
+    /// Fish's picker follows the officially documented catalog. Models saved by an
+    /// older build are appended to the editor's list, but never become new offers.
+    /// </summary>
+    private static ProviderPreset WithLiveFishModels(ProviderPreset preset, SpeechProviderProfile provider)
+    {
+        if (preset.Id != "fish" || provider.Kind != SpeechProviderKind.Fish)
+            return preset;
+        var models = FishModelCatalog.Offered
+            .Select(item => new CatalogModel(item.Id, item.Label, item.Note, item.Checked)).ToList();
+        // The selected model stays on the page even when it is retired: the
+        // user must be able to see what the service is set to before changing it.
+        foreach (var id in (provider.AvailableModels ?? []).Concat([provider.Model]))
+        {
+            if (!FishModelCatalog.IsAccepted(id) || models.Any(model => model.Id == id))
+                continue;
+            models.Add(new CatalogModel(id, FishModelCatalog.LabelFor(id), FishModelCatalog.NoteFor(id), false));
+        }
+        return preset with { Models = models.ToArray() };
+    }
+
+    /// <summary>The Fish models the official docs currently offer; any other new value is invalid.</summary>
+    public static IReadOnlyList<string> FishModelIds => FishModelCatalog.OfferedIds;
 }

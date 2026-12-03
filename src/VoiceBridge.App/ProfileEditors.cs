@@ -323,7 +323,18 @@ internal sealed class ProviderEditor : ProfileEditor
     private ProviderPreset Selected()
     {
         if (original != null) return ProviderCatalog.For(original);
-        return presets.SelectedItem is PresetChoice choice ? choice.Preset : throw new BridgeException("请选择语音服务。");
+        if (presets.SelectedItem is not PresetChoice choice)
+            throw new BridgeException("请选择语音服务。");
+        var preset = choice.Preset;
+        if (preset.Kind != SpeechProviderKind.Fish)
+            return preset;
+        // A brand-new Fish service has no saved list yet; resolve the same live
+        // catalog the rest of the editor uses instead of the baked-in snapshot.
+        return ProviderCatalog.For(new SpeechProviderProfile
+        {
+            Kind = preset.Kind,
+            Preset = preset.Id
+        });
     }
 
     protected override void BuildDetails()
