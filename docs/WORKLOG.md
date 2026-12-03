@@ -25,7 +25,7 @@
 
 ---
 
-## 1.9.0 · 节 13 Fish Audio 模型目录改为动态获取（2026-12-03，未发版）
+## 1.9.0 · 节 13 Fish Audio 模型目录改为动态获取（开发记录，2026-12-03）
 
 - 用户要求：原版语音桥的 Fish Audio 模型列表改为动态获取；不要动简历版。
 - 研究结论：Fish 没有专门的 TTS 引擎列表接口；`GET /model` 是用户音色模型库（OpenAPI summary `List Models`，参数为 title/tag/self/author_id/language 等），不能当 TTS 模型目录。实际采用三个官方来源合并：`POST /v1/tts` 的 `model` enum（API 可接受的 id）、`pricing-and-rate-limits.md` 的 TTS 表格（当前在售）、`deprecations.md`（退役隐藏）。
