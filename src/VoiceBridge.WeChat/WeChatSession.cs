@@ -21,17 +21,18 @@ public sealed record WeChatSession(string Root, string Account, string Directory
     public static readonly System.Version MinSupportedVersion = new Version(4, 1, 11);
 
     /// <summary>
-    /// Upper bound (inclusive). 4.2.0.53 is the current latest client; it shares the
-    /// byte-identical Config.Cipher layout, XOR mask and offsets with 4.2.0.13 and
-    /// 4.2.0.52 (verified on a real 4.2.0.53 client: 70 candidates, 26/26 account
-    /// databases passed page1 HMAC). Beyond it no layout is published, so nothing
+    /// Upper bound (inclusive). 4.2.1.53 is the current latest client we have on a
+    /// real machine; it shares the byte-identical Config.Cipher layout, XOR mask and
+    /// offsets with 4.2.0.13, 4.2.0.52 and 4.2.0.53 (verified on a real 4.2.1.53
+    /// client on 2026-12-14: 70 candidates, 26/26 databases under the account's
+    /// db_storage passed page1 HMAC). Beyond it no layout is published, so nothing
     /// is force-fitted.
     /// </summary>
-    public static readonly System.Version MaxSupportedVersion = new Version(4, 2, 0, 53);
+    public static readonly System.Version MaxSupportedVersion = new Version(4, 2, 1, 53);
 
     /// <summary>
     /// Whether a parsed file version lies inside the supported passive range
-    /// (4.1.11&nbsp;&lt;=&nbsp;v&nbsp;&lt;=&nbsp;4.2.0.53). Parsing must succeed; an
+    /// (4.1.11&nbsp;&lt;=&nbsp;v&nbsp;&lt;=&nbsp;4.2.1.53). Parsing must succeed; an
     /// empty or malformed version is not supported.
     /// </summary>
     public static bool IsSupportedVersion(System.Version? version)

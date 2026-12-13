@@ -14,7 +14,7 @@ namespace VoiceBridge.Tests;
 public sealed class VersionGateTests
 {
     private static readonly Version Min = new(4, 1, 11);
-    private static readonly Version Max = new(4, 2, 0, 52);
+    private static readonly Version Max = new(4, 2, 1, 53);
 
     private static VersionGateDecision Decide(string? raw, string? publishedVersion = null,
         string? support = null, string appVersion = "1.8.3")
@@ -28,9 +28,10 @@ public sealed class VersionGateTests
     [InlineData("4.1.11")]
     [InlineData("4.2.0.13")]
     [InlineData("4.2.0.52")]
+    [InlineData("4.2.1.53")]
     public void SupportedClientShowsNoGate(string version)
     {
-        var decision = Decide(version, publishedVersion: "1.8.4", support: "4.1.11-4.2.0.52");
+        var decision = Decide(version, publishedVersion: "1.8.4", support: "4.1.11-4.2.1.53");
         Assert.False(decision.Show);
         Assert.Equal(VersionGateReason.None, decision.Reason);
         Assert.False(decision.OffersWeChatUpdate);
@@ -55,8 +56,8 @@ public sealed class VersionGateTests
     }
 
     [Theory]
-    [InlineData("4.2.0.53")]
-    [InlineData("4.2.1.0")]
+    [InlineData("4.2.1.54")]
+    [InlineData("4.2.2.0")]
     [InlineData("5.0.0.1")]
     public void NewerClientNeverOffersWeChatDownload(string version)
     {
@@ -214,22 +215,26 @@ public sealed class VersionGateTests
             ["notes"] = "第一行"
         };
         if (extraObject) fields["setup"] = new { url = "https://example.com/setup.exe", size = 100 };
-        if (extraField is not null) fields[extraField] = "4.1.11-4.2.0.53";
+        if (extraField is not null) fields[extraField] = "4.1.11-4.2.1.53";
         return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(fields));
     }
 
     [Fact]
-    public void WeChatSessionSupportsExpectedBoundsThrough42053()
+    public void WeChatSessionSupportsExpectedBoundsThrough42153()
     {
         Assert.Equal(new Version(4, 1, 11), WeChatSession.MinSupportedVersion);
-        Assert.Equal(new Version(4, 2, 0, 53), WeChatSession.MaxSupportedVersion);
+        Assert.Equal(new Version(4, 2, 1, 53), WeChatSession.MaxSupportedVersion);
         Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 1, 11)));
         Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 0, 13)));
         Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 0, 52)));
         Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 0, 53)));
+        Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 0, 54)));
+        Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 1, 0)));
+        Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 1, 52)));
+        Assert.True(WeChatSession.IsSupportedVersion(new Version(4, 2, 1, 53)));
         Assert.False(WeChatSession.IsSupportedVersion(null));
         Assert.False(WeChatSession.IsSupportedVersion(new Version(4, 1, 10, 99)));
-        Assert.False(WeChatSession.IsSupportedVersion(new Version(4, 2, 0, 54)));
-        Assert.False(WeChatSession.IsSupportedVersion(new Version(4, 2, 1, 0)));
+        Assert.False(WeChatSession.IsSupportedVersion(new Version(4, 2, 1, 54)));
+        Assert.False(WeChatSession.IsSupportedVersion(new Version(4, 2, 2, 0)));
     }
 }

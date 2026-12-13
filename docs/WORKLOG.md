@@ -4,6 +4,32 @@
 
 ---
 
+## 1.10.1 · 节 1 适配微信 Windows 4.2.1.53：只读实测 + 支持范围上抬（2026-12-14）
+
+- 用户要求：适配微信更新后的版本（语音桥，GitHub 原版，非简历版；简历版目录未打开、未改动）。硬约束：只做到「代码适配 + 验证完成、随时可发版」，不发布、不推送、不改线上 `latest.json` 与分发站；验证只读（不结束/重启微信、不改微信账号数据）；报告与日志不出现密钥、消息正文等敏感内容；工作区里任务前已暂存的 `docs/TASK-MIMO-TTS.md` 保持原样、不入任何提交。
+- 接手背景：上一轮 Codex 会话在探测前即因额度中断（未留下任何实测或代码改动），本轮先读其 `run.log` 与 raw jsonl，再从"真实客户端只读实测"重新起步，未把任何未验证结论当已验证。
+- 只读实测（本机运行中的微信 4.2.1.53，2026-12-14；快照只落本机临时目录，用完即删，报告只留计数）：
+  - 主进程单进程扫描得 **70 个候选**；账号 `db_storage` 下 **26 个数据库全部通过 page1 HMAC 校验（26/26）**，失败列表为空；26 把互不相同的 32 字节密钥材料（每库一把，未跨库复用）。
+  - 结构面：`contact.db` 22 列（含 `small_head_url`）、17 张表、29,520 行联系人；4 个消息分片 `message_0..3.db` 的 Msg 表数 252/281/261/142，`Name2ID` 行数 1,820/2,888/2,690/1,068，`TEXT_ROWS` 3,074/4/605/20,917，引用回复行 190/0/0/2,954，4 个分片各 60 条 zstd 消息体全部解压成功，`max_local_id` 3,146/4/728/21,458。
+  - 参数面：探测时把 `PROFILES` 与 `profile_for` 的上限在内存里单独放开（`parameters_byte_identical_to_shipped: true`），确认 `CONFIG_CIPHER_NAME`、`CONFIG_XOR_MASK`、`node_back`/`config_ptr_offset`/`blob_*` 偏移、PBKDF2（SHA512×2、`mac_salt = salt ^ 0x3A`）、`PAGE_SZ`/`RESERVE_SZ` 一个都没动；4.2.1.53 与 4.2.0.13/4.2.0.52/4.2.0.53 共用同一布局带。
+  - 可选路径 `MASTER_CFG_PROFILES`（`global_config` 指针链）在 4.2.1.53 **仍不可用**：`weixin.dll`（202.5 MB）里 `MASTER_DLL_PATTERN` 与 `global_config` 地标都能找到，但指针链取不到内容，`extract_master_key_from_cfg` 返回 `None`——与 4.2.0.53 同一症状，故该带上限保持 `4.2.0.52`，不跟着抬、不虚标。
+- 代码适配（支持范围统一为 **4.1.11 ≤ v ≤ 4.2.1.53**，仅上界从 4.2.0.53 抬到 4.2.1.53）：
+  - `worker/audited_wechat_keys.py`：`PROFILES[0].max_version` → `(4, 2, 1, 53)`，`profile_for()` 硬编码上界同步，文件头/类注释/拒收中文提示语改为「4.1.11 至 4.2.1.53」；掩码与偏移注释补记 4.2.1.53；`MASTER_CFG_PROFILES` 只补一句"4.2.1.53 同样取不到"的注释，上限不动。
+  - `src/VoiceBridge.WeChat/WeChatSession.cs`：`MaxSupportedVersion` → `new Version(4, 2, 1, 53)`，边界注释写清实测证据与"超出不硬套"；`MinSupportedVersion` 仍 `4.1.11`。拒绝文案由常量拼出，自动跟随。
+  - `worker/wechat_adapter.py` 两处注释、`src/VoiceBridge.WeChat/PythonFixtureSource.cs` 与 `WeChatDirectory.cs` 的 `unsupported_version` 中文文案同步到「4.1.11 至 4.2.1.53」。
+  - 测试：`tests/wx-multi/test_audited_wechat_keys.py`（范围断言、`4.2.1.53` 已接受、`4.2.0.54`/`4.2.1.52` 落在带内、`4.2.1.54`/`4.2.2.0` 拒收、master-cfg 仍 None，检查项仍 **58 项**）；`tests/VoiceBridge.Tests/VersionGateTests.cs`（固定带 Max → 4.2.1.53，`4.2.1.53` 免打扰、`4.2.1.54`/`4.2.2.0` 才算过新，边界测试改名 `WeChatSessionSupportsExpectedBoundsThrough42153` 并补 4.2.1.52/4.2.1.54）；`tools/DialogPreview/Program.cs` 门禁预览样例同步。
+- 改后代码端到端真跑（生产路径，非模拟）：
+  - C#：`WeChatSession.DetectClientVersion()` → `4.2.1.53`（解析成功），`Bind()` 成功、绑定 5 个微信进程、版本 `4.2.1.53`、消息目录存在；同一行程 `IsSupportedVersion(4.2.1.53)=true`、`(4.2.1.54)=false`。
+  - Python Worker（真 `worker/main.py` + 真 IPC，browse）：`capabilities`（4 个分片）→ `ready` → `contacts`（返回 60 条上限）→ `contactindex`（total 29,309、首页 50 行）→ `stopped`，退出码 0、stderr 为空。
+  - Python Worker（wechat 模式）：`capabilities` → `ready`（头像元数据 1 条）→ `query` → `heartbeat`（0 条新消息）→ `lastmessage` 有内容 → `stopped`，退出码 0、stderr 为空。
+  - 越界版本 4.2.1.54：只回一条 `error`，`code=unsupported_version`，消息含「不支持此版本」且带 `4.2.1.53` 上界，退出码 2、stderr 为空（未开进程、未读库、未硬套）。
+- 验证：`dotnet build -c Release` 0 警告 0 错误；wx-multi 自检 **58/58 PASS**；`worker/*.py` 语法编译通过。全量 `Test.ps1`/`Verify-Source.ps1` 留到下一节。
+- 未验证（照实标注）：4.1.11、4.1.15.99 及 4.2.1.2–4.2.1.52 等带内其它小版本只按同一布局带"取值覆盖"，**没有**逐版本真机实测；真机实测点目前是 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53。对外的「已实测」只能写这四点。
+- 下一节：README / user-guide / compatibility / troubleshooting 文案与版本号（1.10.1）+ `ReleaseHistory.cs` 更新说明，然后跑全量回归（`Test.ps1`、`Verify-Source.ps1`）。
+- 隐私：探测与验证只输出计数与协议类型，未记录密钥、消息正文、账号目录名；快照目录位于本机临时目录、用后删除。
+
+---
+
 ## 1.10.0 · 节 1 升版与全量回归（2026-12-03）
 
 - 用户要求：把 Fish 动态模型目录这次改动发版上线，版本定为 1.10.0；只动原版，简历版不碰；任何提交都不含任务前已暂存的 `docs/TASK-MIMO-TTS.md`。

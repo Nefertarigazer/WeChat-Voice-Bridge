@@ -4,6 +4,19 @@
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
+## 1.10.1 · 适配微信 Windows 4.2.1.53（开发记录，2026-12-14，未发版）
+
+- 触发：用户升级到微信 4.2.1.53 后要求适配（GitHub 原版；简历版未触碰）。上一轮 Codex 会话在探测前额度中断，本轮从只读实测重新起步。
+- 实测证据（本机运行中的 4.2.1.53，只读、只留计数）：主进程 **70 个候选**，账号 `db_storage` **26/26 库通过 page1 HMAC**（失败为空），26 把互不相同的 32 字节密钥；`contact.db` 22 列 / 17 表 / 29,520 联系人；4 个消息分片 Msg 表 252/281/261/142、`Name2ID` 1,820/2,888/2,690/1,068、`TEXT_ROWS` 3,074/4/605/20,917、引用回复 190/0/0/2,954、zstd 消息体 4×60 条全解压成功。布局参数与 shipped profile **逐字节一致**（掩码/偏移/PBKDF2/HMAC 未动）。
+- 支持范围：单布局带 **4.1.11 ≤ v ≤ 4.2.1.53**（上界由 4.2.0.53 抬到 4.2.1.53）。真机实测点仍是 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / **4.2.1.53**；带内其它小版本为取值覆盖，对外不得写「已实测」。
+- `MASTER_CFG_PROFILES`（可选非主路径）在 4.2.1.53 **仍不可用**：`weixin.dll` 中 pattern 与 `global_config` 地标都在，但指针链取不到，返回 `None`；上限保持 `4.2.0.52`，未跟着抬。
+- 代码改动：`worker/audited_wechat_keys.py`（上限/`profile_for`/注释/拒收文案）、`src/VoiceBridge.WeChat/WeChatSession.cs`（`MaxSupportedVersion`）、`worker/wechat_adapter.py` 注释、`PythonFixtureSource.cs`/`WeChatDirectory.cs` 的 `unsupported_version` 文案、`tests/wx-multi/test_audited_wechat_keys.py`、`tests/VoiceBridge.Tests/VersionGateTests.cs`、`tools/DialogPreview/Program.cs` 样例。
+- 端到端验证（改后代码走生产路径）：C# `DetectClientVersion()`→`4.2.1.53`、`Bind()` 成功绑定 5 进程；Worker browse 会话 `capabilities(shards=4)→ready→contacts(60)→contactindex(total=29,309)→stopped` 退出码 0；Worker wechat 会话 `ready→heartbeat(0)→lastmessage→stopped` 退出码 0；4.2.1.54 走 `unsupported_version`、退出码 2。构建 0 警告 0 错误，wx-multi 58/58 PASS。
+- 状态：**代码适配完成，尚未发版**（未升版本、未打包、未推送、未改线上清单）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
+- 续跑点：下一节做文档/文案同步与 1.10.1 升版（`Directory.Build.props`、`ReleaseHistory.cs`、README、`docs/user-guide.md`、`docs/compatibility.md`、`docs/troubleshooting.md`），随后跑全量 `Test.ps1` + `Verify-Source.ps1`；发版仍需用户确认后交 Muse。
+
+---
+
 ## 1.10.0 · Fish Audio 动态模型目录发版（2026-12-03，已发布）
 
 - 版本升至 **1.10.0**：`Directory.Build.props`、`ReleaseHistory.cs`、`README.md` 徽章与两条下载链接、`docs/PROJECT-BRIEF.md` §4 已同步。任何提交都不含任务前已暂存的 `docs/TASK-MIMO-TTS.md`。
@@ -440,7 +453,7 @@
 
 - 先读 `AGENTS.md`。所有真实 DB 探针必须 `tempfile.TemporaryDirectory()`，放在本地 scratch、OneDrive 之外；同批复用一个快照；离开上下文前关闭 SQLite/子进程；DB/WAL/SHM 不进项目、报告、发布物。
 - 不修改微信进程内存、不注入/Hook/UIA 热激活、不发微信消息、**不重写密钥扫描算法**。`scripts/Verify-Source.ps1` 会强制 `ReadProcessMemory` 只出现在 `worker/audited_wechat_keys.py`。
-- 微信受审计支持范围是 `WeChatSession.MinSupportedVersion`–`MaxSupportedVersion`（当前 **4.1.11–4.2.0.53**），不要擅自放宽；范围外的版本必须走 `unsupported_version` 通道拒绝。只读访问也不保证符合微信平台规范或账号安全。
+- 微信受审计支持范围是 `WeChatSession.MinSupportedVersion`–`MaxSupportedVersion`（当前 **4.1.11–4.2.1.53**），不要擅自放宽；范围外的版本必须走 `unsupported_version` 通道拒绝。只读访问也不保证符合微信平台规范或账号安全。
 - 始终手动开始、初始 IDLE，结束取消整条链路；不自动恢复监听。
 - 用户配置与 DPAPI 密钥在 `%LOCALAPPDATA%\WeChatVoiceBridge`，不进发布包；不删用户数据库、录音、配置。
 - **不得重新引入任何出厂预置 API 服务、出厂音色、不可删条目或内置密钥**：全新安装的「语音服务」与「我的音色」两个列表都必须为空。`scripts/Verify-Source.ps1` 会拦截再次播种（`providers.Insert(` / `SyncDefaultFish` / `DefaultFishId` / `VoicePresets` / `LegacyPresetProviderId`）、迁移或孤儿绑定缺失、以及 `fish-default` 字面量扩散；`scripts/Assert-CleanPayload.ps1` 会在 ZIP / Setup 打包前拦下个人配置与真实 API Key。
