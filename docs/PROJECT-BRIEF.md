@@ -58,12 +58,13 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 6. **干完活自己 `git commit`**（用户采纳的 Muse 习惯）。仓库有 remote `origin = https://github.com/Nefertarigazer/WeChat-Voice-Bridge.git`，`master` 跟踪 `origin/master`。
 7. 用户偏好：中文交流；Muse 的恶作剧/吓唬内容要清掉，但**工作、发布、工程记录一律保留**。
 
-## 4. 当前版本与线上状态（2026-12-03，1.9.0 已上线；1.10.0 发布中）
+## 4. 当前版本与线上状态（2026-12-14，线上 1.10.0；1.10.1 适配微信 4.2.1.53，待发版）
 
 | 项 | 值 |
 | --- | --- |
-| 线上正式版 | **1.9.0**（发布单 `codex_20261202_010253_917e39`，`publishedAt=2026-12-02T00:06:00Z`，旧清单备份 `latest.json.bak-1.8.6`） |
-| 源码版本 | `Directory.Build.props` = **1.10.0**（发布中），候选包使用本次发布提交构建。新增 Fish Audio 模型目录动态获取。 |
+| 线上正式版 | **1.10.0**（提交 `e8c1018`，附注标签 `v1.10.0`，`publishedAt=2026-12-03T13:33:53Z`，旧清单备份 `latest.json.bak-1.9.0`）：ZIP `92,235,707` 字节 / `cfc3a68fb9fef761466c80bb4b96386a7cf49dad52ec7b11155ffd60e46ddbc4`；Setup `67,152,523` 字节 / `0de722c9f1532b0a5e2f7e7f49d38c4aee44622726f52e86db7c76f0bd454aef` |
+| 源码版本 | `Directory.Build.props` = **1.10.1**（未发版、未推送），内容为微信 4.2.1.53 适配：支持范围 4.1.11 至 4.2.1.53，真机实测点 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53 |
+| 微信支持范围 | `WeChatSession.MinSupportedVersion`–`MaxSupportedVersion` = **4.1.11 ≤ v ≤ 4.2.1.53**；可选 `MASTER_CFG_PROFILES` 上限仍为 4.2.0.52（4.2.0.53 与 4.2.1.53 均取不到） |
 | 1.9.0 ZIP / Setup | ZIP `93,495,045` 字节 / `a4874e637d9effef8da27afff2368153f833373725250f4f91a931f6c8cd16ae`；Setup `66,225,136` 字节 / `e8553b70e7f9357aaec3f3c7b17e527775e0e3189174963de07fb7077c4d0b7c` |
 | 1.8.6 ZIP / Setup | ZIP `92,215,170` 字节 / `55333dc98734416dcfdc1f1e1db8302db22348e756b46fac3d55550bc3bea1c1`；Setup `67,136,609` 字节 / `aba5228041010db0cf5dc36af4ebd28dbdb9c27831caf95b73d6e0ba5d99792f` |
 | 1.8.5 ZIP / Setup | `92,214,917` 字节 / `81a597d2c49182803f99f8319cb76efe1584208e40837c8d91a4d34530706bd6`；Setup `67,136,269` 字节 / `aa39c3dbcf4886f1c6d60a3a43a26af784b4c9117de67fed5ca5e8439e1b5074` |

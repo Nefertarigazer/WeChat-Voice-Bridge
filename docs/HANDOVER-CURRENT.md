@@ -1,4 +1,4 @@
-# 微信语音桥 · 当前交接（2026-12-03，线上 v1.10.0）
+# 微信语音桥 · 当前交接（2026-12-14，线上 v1.10.0；1.10.1 适配开发中）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
@@ -12,8 +12,9 @@
 - `MASTER_CFG_PROFILES`（可选非主路径）在 4.2.1.53 **仍不可用**：`weixin.dll` 中 pattern 与 `global_config` 地标都在，但指针链取不到，返回 `None`；上限保持 `4.2.0.52`，未跟着抬。
 - 代码改动：`worker/audited_wechat_keys.py`（上限/`profile_for`/注释/拒收文案）、`src/VoiceBridge.WeChat/WeChatSession.cs`（`MaxSupportedVersion`）、`worker/wechat_adapter.py` 注释、`PythonFixtureSource.cs`/`WeChatDirectory.cs` 的 `unsupported_version` 文案、`tests/wx-multi/test_audited_wechat_keys.py`、`tests/VoiceBridge.Tests/VersionGateTests.cs`、`tools/DialogPreview/Program.cs` 样例。
 - 端到端验证（改后代码走生产路径）：C# `DetectClientVersion()`→`4.2.1.53`、`Bind()` 成功绑定 5 进程；Worker browse 会话 `capabilities(shards=4)→ready→contacts(60)→contactindex(total=29,309)→stopped` 退出码 0；Worker wechat 会话 `ready→heartbeat(0)→lastmessage→stopped` 退出码 0；4.2.1.54 走 `unsupported_version`、退出码 2。构建 0 警告 0 错误，wx-multi 58/58 PASS。
-- 状态：**代码适配完成，尚未发版**（未升版本、未打包、未推送、未改线上清单）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
-- 续跑点：下一节做文档/文案同步与 1.10.1 升版（`Directory.Build.props`、`ReleaseHistory.cs`、README、`docs/user-guide.md`、`docs/compatibility.md`、`docs/troubleshooting.md`），随后跑全量 `Test.ps1` + `Verify-Source.ps1`；发版仍需用户确认后交 Muse。
+- 状态：**代码适配完成，尚未发版**（未打包、未推送、未改线上清单）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
+- 已升版本 **1.10.1**：`Directory.Build.props` → 1.10.1；`src/VoiceBridge.App/ReleaseHistory.cs` 顶部新增 1.10.1 用户说明（范围、真机实测、范围内其他小版本直接放行）；`README.md` 微信徽章与「微信」一条、英文摘要同步到 `4.1.11 – 4.2.1.53`（**应用版本徽章与 ZIP/Setup 直链保留 1.10.0**，发版时才改）；`docs/user-guide.md` 版本表、`docs/compatibility.md`（本机微信行 + 支持范围行 + 提示行为行）、`docs/troubleshooting.md`、`docs/PROJECT-BRIEF.md` §4（线上 1.10.0 实况 + 源码 1.10.1 + 支持范围行）同步。
+- 续跑点：下一节跑全量 `scripts\Test.ps1` + `scripts\Verify-Source.ps1`，把数字记进 WORKLOG 后单独提交；之后打包/发版仍需用户确认。
 
 ---
 
