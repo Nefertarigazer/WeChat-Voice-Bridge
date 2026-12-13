@@ -12,9 +12,9 @@
 - `MASTER_CFG_PROFILES`（可选非主路径）在 4.2.1.53 **仍不可用**：`weixin.dll` 中 pattern 与 `global_config` 地标都在，但指针链取不到，返回 `None`；上限保持 `4.2.0.52`，未跟着抬。
 - 代码改动：`worker/audited_wechat_keys.py`（上限/`profile_for`/注释/拒收文案）、`src/VoiceBridge.WeChat/WeChatSession.cs`（`MaxSupportedVersion`）、`worker/wechat_adapter.py` 注释、`PythonFixtureSource.cs`/`WeChatDirectory.cs` 的 `unsupported_version` 文案、`tests/wx-multi/test_audited_wechat_keys.py`、`tests/VoiceBridge.Tests/VersionGateTests.cs`、`tools/DialogPreview/Program.cs` 样例。
 - 端到端验证（改后代码走生产路径）：C# `DetectClientVersion()`→`4.2.1.53`、`Bind()` 成功绑定 5 进程；Worker browse 会话 `capabilities(shards=4)→ready→contacts(60)→contactindex(total=29,309)→stopped` 退出码 0；Worker wechat 会话 `ready→heartbeat(0)→lastmessage→stopped` 退出码 0；4.2.1.54 走 `unsupported_version`、退出码 2。构建 0 警告 0 错误，wx-multi 58/58 PASS。
-- 状态：**代码适配完成，尚未发版**（未打包、未推送、未改线上清单）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
-- 已升版本 **1.10.1**：`Directory.Build.props` → 1.10.1；`src/VoiceBridge.App/ReleaseHistory.cs` 顶部新增 1.10.1 用户说明（范围、真机实测、范围内其他小版本直接放行）；`README.md` 微信徽章与「微信」一条、英文摘要同步到 `4.1.11 – 4.2.1.53`（**应用版本徽章与 ZIP/Setup 直链保留 1.10.0**，发版时才改）；`docs/user-guide.md` 版本表、`docs/compatibility.md`（本机微信行 + 支持范围行 + 提示行为行）、`docs/troubleshooting.md`、`docs/PROJECT-BRIEF.md` §4（线上 1.10.0 实况 + 源码 1.10.1 + 支持范围行）同步。
-- 续跑点：**代码适配与全量验证已完成，等用户确认发版**。下一节第一步是 `scripts\Publish.ps1` 出包并核对 Setup 版本号与 ZIP 内 worker 文件，然后把 README 版本徽章与两条直链改 1.10.1，再交 Muse 发布、公网复核后回填记录。全量验证：`Test.ps1` 构建 0/0、.NET 384/384、Python 55（13 通过 + 42 项 SQLCipher 跳过）、wx-multi 58/58、`Verify-Source` PASS。
+- 状态：**代码适配完成，用户已批准「发版 1.10.1 并推送 GitHub」，发版执行中**（README 徽章与两条直链已改 1.10.1；出包/上传/清单切换/推送/公网复核的结果写在本文件顶部的「1.10.1 发版回执」段与 WORKLOG 节 4–5）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
+- 已升版本 **1.10.1**：`Directory.Build.props` → 1.10.1；`src/VoiceBridge.App/ReleaseHistory.cs` 顶部新增 1.10.1 用户说明（范围、真机实测、范围内其他小版本直接放行）；`README.md` 微信徽章与「微信」一条、英文摘要同步到 `4.1.11 – 4.2.1.53`（应用版本徽章与 ZIP/Setup 直链已在发版这一节改为 1.10.1）；`docs/user-guide.md` 版本表、`docs/compatibility.md`（本机微信行 + 支持范围行 + 提示行为行）、`docs/troubleshooting.md`、`docs/PROJECT-BRIEF.md` §4（线上 1.10.0 实况 + 源码 1.10.1 + 支持范围行）同步。
+- 续跑点：**代码适配与全量验证已完成，用户已批准发版 1.10.1（含推送 GitHub），本轮正在执行**。发版链路顺序：`scripts\Publish.ps1` 出包并核对 Setup 版本号与 ZIP 内 worker 文件 → README 徽章与两条直链改 1.10.1（已完成）→ 分块上传 A1 `/var/www/aoliao/voice-bridge/` 并校验服务端重组哈希 → 备份旧 `latest.json`/`index.html` 后切换（清单严格六字段）→ 推送 `master` 与附注标签 `v1.10.1`、建 GitHub Release → 公网复核 → 回填记录。全量验证基线：`Test.ps1` 构建 0/0、.NET 384/384、Python 55（13 通过 + 42 项 SQLCipher 跳过）、wx-multi 58/58、`Verify-Source` PASS。
 
 ---
 
