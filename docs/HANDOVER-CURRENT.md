@@ -1,10 +1,25 @@
-# 微信语音桥 · 当前交接（2026-12-13，线上 v1.10.0；1.10.1 适配开发中）
+# 微信语音桥 · 当前交接（2026-12-13，线上 v1.10.1，微信 4.2.1.53 适配已发版）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
-## 1.10.1 · 适配微信 Windows 4.2.1.53（开发记录，2026-12-13，未发版）
+## 1.10.1 · 发版回执（2026-12-13，已上线，公网复核与 GitHub Release 通过）
+
+- 发布提交 **`2ff5ad6be30ccf4d434226856ab2e4cf546ccb85`**（`master`，本地 = 远端）；附注标签 **`v1.10.1`**（对象 `5e18377b9ef9d6d87c37deb88945370b5bda89ae`）指向该提交；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.1)（id `480637553`，非草稿、非预发布，两个资产均 `uploaded`）。
+- 产物（PC = 服务端 = 公网全量下载，三者一致）：
+  - ZIP `WeChat-Voice-Bridge-V1.10.1-win-x64.zip`：**92,235,999** 字节 / `95b76e0c9656b06cbc41cbae84b848b64130e5c1be126fb51e0dc1f386d2d69e`
+  - Setup `WeChat-Voice-Bridge-V1.10.1-Setup.exe`：**67,148,648** 字节 / `509f6dd87f416a9af24eaa03c2ac10f8217d9810781d1de69be31e49d425d8bc`（ProductVersion = FileVersion = `1.10.1`，包内 exe `1.10.1+2ff5ad6…`）
+- 上传与落盘：16 路分块共 32 块（2 轮 + 3 块补传，`ALLDONE`），服务端重组哈希一致；装入 `/var/www/aoliao/voice-bridge/`（`ubuntu:ubuntu 644`），1.10.0 两文件保留未删；分块与重组临时目录已清理。
+- 清单：`https://iceland.de5.net/voice-bridge/latest.json`，676 字节，SHA-256 `4bc9856e90b9388cd4006f6ed733460dda7f0775b4f862c379323b5144cbc00a`，**严格六字段**（`version,publishedAt,url,sha256,size,notes`），`publishedAt=2026-12-13T17:17:48Z`，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.0`（510 字节 / `4f863fee2ce8ff72b58a73cdefc3c6d02a359ef03efdd17e51c044891d829dc2`）。
+- 首页：`https://iceland.de5.net/` 36,971 字节 / `ab8059d065d38d7f2cd0d7fac5389a51f85ab67c365bb0fadd586f0cfcd29e92`，3 条链接（导航、安装包、ZIP）全指 `V1.10.1`，显示「当前版本 1.10.1」，无 1.10.0 残留；备份 `index.html.bak-1101`（`caddy:caddy` 644）。
+- 公网终验：清单 200 / 1.10.1 / 六字段；ZIP 全量下载 92,235,999 字节哈希一致（5.1 s）；Setup 全量下载 67,148,648 字节哈希一致（4.3 s）；两包 HEAD 200，`Content-Length` 与实测一致。证据汇总在根目录 `release-1.10.1-report.md`。
+- 回滚：`latest.json.bak-1.10.0` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1101` → `index.html`（`caddy:caddy` 644）；1.10.0 的两包仍在同目录，回滚后链接立即可用。
+- 未验证：4.2.1.53 上完整「听→识别→合成→播报」端到端、完整 WPF 手点、全新机器 Setup 安装/卸载；`MASTER_CFG_PROFILES` 在 4.2.1.53 仍不可用（已知限制）。
+
+---
+
+## 1.10.1 · 适配微信 Windows 4.2.1.53（开发记录，2026-12-13，已发版）
 
 - 触发：用户升级到微信 4.2.1.53 后要求适配（GitHub 原版；简历版未触碰）。上一轮 Codex 会话在探测前额度中断，本轮从只读实测重新起步。
 - 实测证据（本机运行中的 4.2.1.53，只读、只留计数）：主进程 **70 个候选**，账号 `db_storage` **26/26 库通过 page1 HMAC**（失败为空），26 把互不相同的 32 字节密钥；`contact.db` 22 列 / 17 表 / 29,520 联系人；4 个消息分片 Msg 表 252/281/261/142、`Name2ID` 1,820/2,888/2,690/1,068、`TEXT_ROWS` 3,074/4/605/20,917、引用回复 190/0/0/2,954、zstd 消息体 4×60 条全解压成功。布局参数与 shipped profile **逐字节一致**（掩码/偏移/PBKDF2/HMAC 未动）。
@@ -12,9 +27,9 @@
 - `MASTER_CFG_PROFILES`（可选非主路径）在 4.2.1.53 **仍不可用**：`weixin.dll` 中 pattern 与 `global_config` 地标都在，但指针链取不到，返回 `None`；上限保持 `4.2.0.52`，未跟着抬。
 - 代码改动：`worker/audited_wechat_keys.py`（上限/`profile_for`/注释/拒收文案）、`src/VoiceBridge.WeChat/WeChatSession.cs`（`MaxSupportedVersion`）、`worker/wechat_adapter.py` 注释、`PythonFixtureSource.cs`/`WeChatDirectory.cs` 的 `unsupported_version` 文案、`tests/wx-multi/test_audited_wechat_keys.py`、`tests/VoiceBridge.Tests/VersionGateTests.cs`、`tools/DialogPreview/Program.cs` 样例。
 - 端到端验证（改后代码走生产路径）：C# `DetectClientVersion()`→`4.2.1.53`、`Bind()` 成功绑定 5 进程；Worker browse 会话 `capabilities(shards=4)→ready→contacts(60)→contactindex(total=29,309)→stopped` 退出码 0；Worker wechat 会话 `ready→heartbeat(0)→lastmessage→stopped` 退出码 0；4.2.1.54 走 `unsupported_version`、退出码 2。构建 0 警告 0 错误，wx-multi 58/58 PASS。
-- 状态：**代码适配完成，用户已批准「发版 1.10.1 并推送 GitHub」，发版执行中**（README 徽章与两条直链已改 1.10.1；出包/上传/清单切换/推送/公网复核的结果写在本文件顶部的「1.10.1 发版回执」段与 WORKLOG 节 4–5）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
+- 状态：**已发版**——代码适配 + 全量验证 + 出包 + 上传切换 + 推送 GitHub 全部完成，公网复核与 GitHub Release 通过（见本文件顶部「1.10.1 发版回执」与 WORKLOG 节 4–5）。`docs/TASK-MIMO-TTS.md` 仍是任务前 staged 状态，未改动、未提交。
 - 已升版本 **1.10.1**：`Directory.Build.props` → 1.10.1；`src/VoiceBridge.App/ReleaseHistory.cs` 顶部新增 1.10.1 用户说明（范围、真机实测、范围内其他小版本直接放行）；`README.md` 微信徽章与「微信」一条、英文摘要同步到 `4.1.11 – 4.2.1.53`（应用版本徽章与 ZIP/Setup 直链已在发版这一节改为 1.10.1）；`docs/user-guide.md` 版本表、`docs/compatibility.md`（本机微信行 + 支持范围行 + 提示行为行）、`docs/troubleshooting.md`、`docs/PROJECT-BRIEF.md` §4（线上 1.10.0 实况 + 源码 1.10.1 + 支持范围行）同步。
-- 续跑点：**代码适配与全量验证已完成，用户已批准发版 1.10.1（含推送 GitHub），本轮正在执行**。发版链路顺序：`scripts\Publish.ps1` 出包并核对 Setup 版本号与 ZIP 内 worker 文件 → README 徽章与两条直链改 1.10.1（已完成）→ 分块上传 A1 `/var/www/aoliao/voice-bridge/` 并校验服务端重组哈希 → 备份旧 `latest.json`/`index.html` 后切换（清单严格六字段）→ 推送 `master` 与附注标签 `v1.10.1`、建 GitHub Release → 公网复核 → 回填记录。全量验证基线：`Test.ps1` 构建 0/0、.NET 384/384、Python 55（13 通过 + 42 项 SQLCipher 跳过）、wx-multi 58/58、`Verify-Source` PASS。
+- 续跑点：**1.10.1 已发版收尾完成，没有半截活**。下一轮如果是新需求：先读 `docs/PROJECT-BRIEF.md` 与 WORKLOG 顶部两条，再从 `git log -10`/`git status` 确认起点（`master` = `2ff5ad6`，工作区只剩任务前 staged 的 `docs/TASK-MIMO-TTS.md`，不要把它带进任何提交）。若要动微信版本适配：改 `worker/audited_wechat_keys.py` 的上界 + `src/VoiceBridge.WeChat/WeChatSession.cs` 的 `MaxSupportedVersion` + `tests/wx-multi` 与 `VersionGateTests` 样例 + 对外文案（README/兼容性/故障排查），跑 `Test.ps1` + `Verify-Source.ps1` 后再按发版链路走。全量验证基线：`Test.ps1` 构建 0/0、.NET 384/384、Python 55（13 通过 + 42 项 SQLCipher 跳过）、wx-multi 58/58、`Verify-Source` PASS。
 
 ---
 

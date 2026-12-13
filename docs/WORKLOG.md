@@ -4,6 +4,25 @@
 
 ---
 
+## 1.10.1 · 节 5 发版上线：出包 → 上传切换 → 推送与 Release → 公网复核（2026-12-13）
+
+- 用户指令原文「发版 1.10.1 并推送 GitHub」；本轮由 DeepAI `ds1017fastmax` 在本机（Legion）执行完整发版链路。简历版目录未打开、未改动；`docs/TASK-MIMO-TTS.md` 保持任务前 staged 状态，未改动、未纳入任何提交（本轮提交全部用路径限定）。
+- 出包：`scripts\Publish.ps1`（SDK `dotnet.exe` 8.0.427）产出 `artifacts\win-x64-v1.10.1\`（1,993 个文件）与两个安装包；`Assert-CleanPayload.ps1` **PASS**。ZIP **92,235,999** 字节 / `95b76e0c9656b06cbc41cbae84b848b64130e5c1be126fb51e0dc1f386d2d69e`（1,996 条目）；Setup **67,148,648** 字节 / `509f6dd87f416a9af24eaa03c2ac10f8217d9810781d1de69be31e49d425d8bc`，ProductVersion = FileVersion = `1.10.1`，包内 `WeChatVoiceBridge.exe` 的 ProductVersion 为 `1.10.1+2ff5ad6be30ccf4d434226856ab2e4cf546ccb85`（由发布提交构建，符合惯例）。包内 `worker/audited_wechat_keys.py` 上界 `max_version=(4, 2, 1, 53)`，可选 `MASTER_CFG_PROFILES` 仍为 `(4, 2, 0, 52)`。
+- 门禁：`scripts\Test.ps1` Release 构建 0/0，.NET **384/384 PASS**（trx `total=384 executed=384 passed=384 failed=0 notExecuted=0`）；Python **55 项（13 通过 + 42 项既有 SQLCipher 跳过）PASS**。
+- 发布提交 `2ff5ad6`（README 应用版本徽章 + ZIP/Setup 两条直链改 1.10.1，共 3 个文件：`README.md`、`docs/WORKLOG.md`、`docs/HANDOVER-CURRENT.md`）。先提交再打包，保证包内版本串带发布提交号。
+- 上传与落盘：16 路分块共 32 块（2 轮 + 3 块补传，状态文件收尾 `ALLDONE`）；服务端按序拼装后重算哈希与本地逐字节一致；`sudo` 装入 `/var/www/aoliao/voice-bridge/`（`ubuntu:ubuntu 644`），1.10.0 两文件保留未删。切换前备份：旧清单 `latest.json.bak-1.10.0`（510 字节 / `4f863fee2ce8ff72b58a73cdefc3c6d02a359ef03efdd17e51c044891d829dc2`）、旧首页 `index.html.bak-1101`（36,971 字节 / `9e8591364c5ff27edf0c642d85bba06210d98024f4f5e5ec6272945d050a8f51`，属主 `caddy:caddy`）。
+- 首页切换：本地把 4 处 `1.10.0` 改成 `1.10.1`（导航「下载」、安装包按钮、ZIP 按钮、「当前版本」），用 `sudo install -o caddy -g caddy -m 644` 落位（保留原属主/权限，避免 `sed -i` 换 inode 丢属主）；新文件 36,971 字节 / `ab8059d065d38d7f2cd0d7fac5389a51f85ab67c365bb0fadd586f0cfcd29e92`。公网 GET 200，3 条链接全指 1.10.1，`V1.10.0` 残留 0 处。
+- 清单切换（**最后一步**）：新 `latest.json` 676 字节 / `4bc9856e90b9388cd4006f6ed733460dda7f0775b4f862c379323b5144cbc00a`，**严格六字段**（`version,publishedAt,url,sha256,size,notes`），`version=1.10.1`、`publishedAt=2026-12-13T17:17:48Z`、`size=92235999`、sha256 小写 64 hex；**未新增任何字段，`wechatSupport` 不存在**。服务端 `python3` 解析复核字段数 = 6、顺序一致；公网 GET 200。
+- 公网终验（都不止 HEAD）：清单 200 / 1.10.1 / 六字段；ZIP 全量下载 **92,235,999** 字节、SHA-256 一致（5.1 秒）；Setup 全量下载 **67,148,648** 字节、SHA-256 一致（4.3 秒）；两包 HEAD 200 且 `Content-Length` 与实测一致（ZIP `application/zip`）。
+- GitHub：`master` 推到 **`2ff5ad6`**（本地=远端，`ls-remote` 复核）；附注标签 `v1.10.1`（标签对象 `5e18377b9ef9d6d87c37deb88945370b5bda89ae`）指向该提交并已推送。GitHub Release `480637553`「微信语音桥 1.10.1」非草稿、非预发布，两个资产均 `uploaded` 且大小与本地一致；说明正文含更新内容、下载链接、运行环境 `4.1.11 – 4.2.1.53` 与两份校验值。
+- 过程坑（供后续复用）：① `git push` 会卡在系统级 `credential.helper=helper-selector` 上无任何输出，改用 `-c credential.helper= -c credential.helper=manager credential fill` 取令牌再以 `http.extraheader` 注入即秒过；② PowerShell 5.1 读**无 BOM** 的 `.ps1` 会按 ANSI 解码，含中文路径的脚本必须存成 UTF-8 BOM；③ `git push` 把 `To <url>` 与引用更新写进 stderr，`$ErrorActionPreference='Stop'` 下会被当终止错误打断，需 `Continue` 并逐条接管 stderr。④ `$HOME` 是只读自动变量，PowerShell 脚本里不能拿 `$home` 当普通变量（会解析成用户目录）。
+- 顺手核对（只读，不改历史）：`release-1.10.0-report.md` 记的发布提交 `e8c1018` 在当前 `master` 历史中不存在；它与历史里的 `0b9859a` **树完全相同**（`f4605118134aeeefc434bbae73b13372a1647fd3`），属 2026-11-12 公开前历史改写留下的旧哈希，`v1.10.0` 标签现指向 `0b9859a`。本轮未改任何历史，仅记录差异。
+- 服务器清理：`~/vb-stage/*.part*`（1.10.1 分块）与 `~/vb-reassemble/` 已删除（vb-stage 由 1.5G 降到 456M，余下为 1.8.2–1.8.4 历史暂存，非本轮产物，未动）。
+- 未验证：4.2.1.53 上完整的「微信收到语音 → 识别 → 合成 → 播报」端到端听感；完整 WPF 界面手点；全新机器 Setup 安装/卸载；4.2.1.53 上 `MASTER_CFG_PROFILES` 仍取不到主密钥（已知限制，未修）。证据汇总见根目录 `release-1.10.1-report.md`。
+- 结论：**1.10.1 已上线**，公网复核与 GitHub Release 全部通过，本轮无未闭合的校验差异。
+
+---
+
 ## 1.10.1 · 节 4 发版准备：README 徽章与下载直链改 1.10.1（2026-12-13）
 
 - 用户已批准「发版 1.10.1 并推送 GitHub」，本轮由 DeepAI `ds1017fastmax` 在本机（Legion）执行完整发版链路；简历版目录未打开、未改动；`docs/TASK-MIMO-TTS.md` 仍是任务前的暂存状态，未改动、不纳入任何提交。
