@@ -11,7 +11,7 @@
 #   * 4.1.11 and 4.1.15.99 are 区间覆盖·待实测 (covered by the value range, not
 #     individually tested by us yet; the user will verify on a real client).
 #   * 4.2.1.53 is the currently verified latest version (verified on a real
-#     client on 2026-12-14: the running main process yielded 70 candidates and
+#     client on 2026-12-13: the running main process yielded 70 candidates and
 #     all 26 databases under the account's db_storage passed page1 HMAC, with
 #     the same contact/shard structure and zstd payloads). 4.2.0.13, 4.2.0.52
 #     and 4.2.0.53 were verified earlier; all share the same layout, so
@@ -211,7 +211,7 @@ class MasterCfgProfile:
 # Current membership: exactly one supported band, 4.1.11 - 4.2.1.53, served by
 # the Config.Cipher layout below (the layout audited upstream across 4.1.13,
 # 4.1.15.x and 4.2.0.11/4.2.0.13, and re-verified on real 4.2.0.52 (2026-11-14),
-# 4.2.0.53 (2026-11-18) and 4.2.1.53 (2026-12-14) clients: 70 candidates, all
+# 4.2.0.53 (2026-11-18) and 4.2.1.53 (2026-12-13) clients: 70 candidates, all
 # 26 databases under db_storage passed page1 HMAC - the layout is byte-identical,
 # no parameter changed for 4.2.1.53; our live implementation has always targeted
 # this same layout). Bands
@@ -227,7 +227,7 @@ PROFILES: Tuple[ConfigCipherProfile, ...] = (
         name='wcdb-config-cipher-4.1.11+',
         # Supported range: 4.1.11 through 4.2.1.53 inclusive (user decision;
         # 4.2.1.53 is the running client on the audit machine, verified on
-        # 2026-12-14 - its layout equals 4.2.0.13/4.2.0.52/4.2.0.53, so only
+        # 2026-12-13 - its layout equals 4.2.0.13/4.2.0.52/4.2.0.53, so only
         # the bound moved).
         # 4.1.11 and 4.1.15.99: 区间覆盖·待实测 (range coverage, not yet
         # individually device-tested by us - kept on the single layout
@@ -259,7 +259,7 @@ PROFILES: Tuple[ConfigCipherProfile, ...] = (
 # db.py:64-73; further rows must be added per layout and re-verified per
 # major release. Rows here do NOT grant additional extraction rights on
 # versions outside the strict range checked by profile_for(). On 4.2.0.53 and
-# again on 4.2.1.53 (2026-12-14: weixin.dll found, MASTER_DLL_PATTERN and the
+# again on 4.2.1.53 (2026-12-13: weixin.dll found, MASTER_DLL_PATTERN and the
 # 'global_config' landmark both present in the image, yet the pointer chain
 # yielded nothing) extract_master_key_from_cfg returned None, so its upper
 # bound remains at (4, 2, 0, 52) rather than claiming untested coverage.

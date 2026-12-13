@@ -82,7 +82,7 @@ public sealed class VersionGateTests
     [Fact]
     public void NewerBridgeCoveringTheClientIsOfferedAsTheFix()
     {
-        var decision = Decide("4.2.0.60", publishedVersion: "1.8.4", support: "4.1.11-4.2.0.60");
+        var decision = Decide("4.2.1.60", publishedVersion: "1.8.4", support: "4.1.11-4.2.1.60");
         Assert.Equal("1.8.4", decision.BridgeVersion);
         Assert.True(decision.BridgeUpdateCoversWeChat);
         Assert.False(decision.OffersWeChatUpdate);
@@ -91,7 +91,7 @@ public sealed class VersionGateTests
     [Fact]
     public void NewerBridgeThatStillDoesNotCoverTheClientSaysSo()
     {
-        var decision = Decide("4.2.0.60", publishedVersion: "1.8.4", support: "4.1.11-4.2.0.52");
+        var decision = Decide("4.2.1.60", publishedVersion: "1.8.4", support: "4.1.11-4.2.0.52");
         Assert.Equal("1.8.4", decision.BridgeVersion);
         Assert.False(decision.BridgeUpdateCoversWeChat);
         Assert.False(decision.OffersWeChatUpdate);
@@ -100,7 +100,7 @@ public sealed class VersionGateTests
     [Fact]
     public void LatestBridgeStillUnsupportedLeavesNoUpdateToOffer()
     {
-        var decision = Decide("4.2.0.60", publishedVersion: "1.8.3", appVersion: "1.8.3");
+        var decision = Decide("4.2.1.60", publishedVersion: "1.8.3", appVersion: "1.8.3");
         Assert.True(decision.Show);
         Assert.Null(decision.BridgeVersion);
         Assert.False(decision.BridgeUpdateCoversWeChat);
@@ -110,7 +110,7 @@ public sealed class VersionGateTests
     [Fact]
     public void OlderPublishedVersionIsNotOffered()
     {
-        var decision = Decide("4.2.0.60", publishedVersion: "1.8.2", support: "4.1.11-4.2.0.60");
+        var decision = Decide("4.2.1.60", publishedVersion: "1.8.2", support: "4.1.11-4.2.1.60");
         Assert.Null(decision.BridgeVersion);
         Assert.False(decision.BridgeUpdateCoversWeChat);
     }
@@ -127,7 +127,7 @@ public sealed class VersionGateTests
     [InlineData("4.1.11+")]
     public void MissingOrMalformedSupportBandFallsBackToOfferingTheUpdate(string? support)
     {
-        var decision = Decide("4.2.0.60", publishedVersion: "1.8.4", support: support);
+        var decision = Decide("4.2.1.60", publishedVersion: "1.8.4", support: support);
         Assert.Equal("1.8.4", decision.BridgeVersion);
         Assert.True(decision.BridgeUpdateCoversWeChat);
     }
@@ -135,7 +135,7 @@ public sealed class VersionGateTests
     [Fact]
     public void MalformedPublishedVersionIsIgnoredInsteadOfThrowing()
     {
-        var decision = Decide("4.2.0.60", publishedVersion: "latest");
+        var decision = Decide("4.2.1.60", publishedVersion: "latest");
         Assert.Null(decision.BridgeVersion);
         Assert.False(decision.BridgeUpdateCoversWeChat);
     }

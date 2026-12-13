@@ -24,7 +24,7 @@ public sealed record WeChatSession(string Root, string Account, string Directory
     /// Upper bound (inclusive). 4.2.1.53 is the current latest client we have on a
     /// real machine; it shares the byte-identical Config.Cipher layout, XOR mask and
     /// offsets with 4.2.0.13, 4.2.0.52 and 4.2.0.53 (verified on a real 4.2.1.53
-    /// client on 2026-12-14: 70 candidates, 26/26 databases under the account's
+    /// client on 2026-12-13: 70 candidates, 26/26 databases under the account's
     /// db_storage passed page1 HMAC). Beyond it no layout is published, so nothing
     /// is force-fitted.
     /// </summary>

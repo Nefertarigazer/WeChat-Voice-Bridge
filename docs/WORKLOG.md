@@ -4,7 +4,22 @@
 
 ---
 
-## 1.10.1 · 节 2 文档文案同步与升版（2026-12-14）
+## 1.10.1 · 节 3 全量回归与实例修正（2026-12-13）
+
+- 全量验证（本机，SDK `dotnet.exe` 8.0.427）：
+  - `scripts\Test.ps1`：Release 构建 **0 警告、0 错误**；.NET 测试 **384/384 PASS**（trx `total=384 executed=384 passed=384 failed=0 notExecuted=0`；比 1.10.0 的 383 多 1 条，来自 `SupportedClientShowsNoGate` 新增的 4.2.1.53 样例）；Python **55 项：13 通过 + 42 项既有 SQLCipher 跳过，PASS**。
+  - `scripts\Verify-Source.ps1`：**PASS**（静态边界与明文密钥扫描）。
+  - `tests/wx-multi/test_audited_wechat_keys.py`：**58/58 PASS**。
+  - `tools\DialogPreview` Release 构建 0 警告 0 错误。
+- 回归中发现的实例（已修）：`VersionGateTests` 里 5 处把客户端 `4.2.0.60` 当「比支持范围新」的旧样例，在上界抬到 4.2.1.53 后已落进支持带，导致 `MissingOrMalformedSupportBandFallsBackToOfferingTheUpdate("4.1.11")` 失败（首轮 Test.ps1 即此一条）。样例改为 `4.2.1.60`、配套区间样例改为 `4.1.11-4.2.1.60`，语义恢复为「客户端比本版支持范围新」。
+- 记录校正：本轮探测与验证的实际日期是 **2026-12-13**（本机本地时间）。节 1、节 2 的记录以及 `worker/audited_wechat_keys.py`、`src/VoiceBridge.WeChat/WeChatSession.cs` 注释里曾误写 2026-12-14，已统一改为 2026-12-13；结论与数字未变。
+- 状态：**代码适配与验证全部完成，随时可发版**。仍未打包、未推送、未改线上 `latest.json` 与分发站；工作区只剩任务前已暂存的 `docs/TASK-MIMO-TTS.md`（未改动、未提交）。
+- 发版前对照复核（只读）：线上 1.10.0 的发布产物 `artifacts\win-x64-v1.10.0\worker\audited_wechat_keys.py` 对 `4.2.1.53` 直接抛 `UnsupportedVersionError`（上界停在 `(4, 2, 0, 53)`，中文提示也只写到 4.2.0.53）——说明已发布版本在用户升级微信后确实会拒收，这次 1.10.1 的放行是必要的；改后源码同样输入则返回 `wcdb-config-cipher-4.1.11+`。
+- 发版待办（等用户确认）：`scripts\Publish.ps1` 出包 → 核对 Setup ProductVersion/FileVersion 与 ZIP 内 `worker/audited_wechat_keys.py` → README 版本徽章与两条直链改 1.10.1 → 交 Muse 发布 → 公网复核后回填 WORKLOG/HANDOVER。
+
+---
+
+## 1.10.1 · 节 2 文档文案同步与升版（2026-12-13）
 
 - 用户要求（承上节）：代码适配完成后把对外文案与文档统一到新范围，并按惯例升版本；仍不发版、不推送。
 - 文案与文档：`README.md` 微信徽章、「微信」一条与英文摘要 → `4.1.11 – 4.2.1.53`（「已实测」只列 4.2.0.13/4.2.0.52/4.2.0.53/4.2.1.53）；`docs/user-guide.md` 版本表主行改 4.2.1.53；`docs/compatibility.md` 本机微信行改 4.2.1.53、支持范围行补「其他小版本取值覆盖、未逐版本实测」、提示行为行上界改 4.2.1.53；`docs/troubleshooting.md` 版本区间同步；`docs/PROJECT-BRIEF.md` §4 改为「线上 1.10.0（含 1.10.0 的双包大小与 SHA-256）+ 源码 1.10.1 未发版 + 微信支持范围行」；`docs/HANDOVER-CURRENT.md` 标题日期与 1.10.1 节同步。**`README.md` 的应用版本徽章与 ZIP/Setup 直链仍是 1.10.0**——线上只有 1.10.0，发版时才跟着改。
@@ -15,11 +30,11 @@
 
 ---
 
-## 1.10.1 · 节 1 适配微信 Windows 4.2.1.53：只读实测 + 支持范围上抬（2026-12-14）
+## 1.10.1 · 节 1 适配微信 Windows 4.2.1.53：只读实测 + 支持范围上抬（2026-12-13）
 
 - 用户要求：适配微信更新后的版本（语音桥，GitHub 原版，非简历版；简历版目录未打开、未改动）。硬约束：只做到「代码适配 + 验证完成、随时可发版」，不发布、不推送、不改线上 `latest.json` 与分发站；验证只读（不结束/重启微信、不改微信账号数据）；报告与日志不出现密钥、消息正文等敏感内容；工作区里任务前已暂存的 `docs/TASK-MIMO-TTS.md` 保持原样、不入任何提交。
 - 接手背景：上一轮 Codex 会话在探测前即因额度中断（未留下任何实测或代码改动），本轮先读其 `run.log` 与 raw jsonl，再从"真实客户端只读实测"重新起步，未把任何未验证结论当已验证。
-- 只读实测（本机运行中的微信 4.2.1.53，2026-12-14；快照只落本机临时目录，用完即删，报告只留计数）：
+- 只读实测（本机运行中的微信 4.2.1.53，2026-12-13；快照只落本机临时目录，用完即删，报告只留计数）：
   - 主进程单进程扫描得 **70 个候选**；账号 `db_storage` 下 **26 个数据库全部通过 page1 HMAC 校验（26/26）**，失败列表为空；26 把互不相同的 32 字节密钥材料（每库一把，未跨库复用）。
   - 结构面：`contact.db` 22 列（含 `small_head_url`）、17 张表、29,520 行联系人；4 个消息分片 `message_0..3.db` 的 Msg 表数 252/281/261/142，`Name2ID` 行数 1,820/2,888/2,690/1,068，`TEXT_ROWS` 3,074/4/605/20,917，引用回复行 190/0/0/2,954，4 个分片各 60 条 zstd 消息体全部解压成功，`max_local_id` 3,146/4/728/21,458。
   - 参数面：探测时把 `PROFILES` 与 `profile_for` 的上限在内存里单独放开（`parameters_byte_identical_to_shipped: true`），确认 `CONFIG_CIPHER_NAME`、`CONFIG_XOR_MASK`、`node_back`/`config_ptr_offset`/`blob_*` 偏移、PBKDF2（SHA512×2、`mac_salt = salt ^ 0x3A`）、`PAGE_SZ`/`RESERVE_SZ` 一个都没动；4.2.1.53 与 4.2.0.13/4.2.0.52/4.2.0.53 共用同一布局带。

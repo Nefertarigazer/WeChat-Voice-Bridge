@@ -58,7 +58,7 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 6. **干完活自己 `git commit`**（用户采纳的 Muse 习惯）。仓库有 remote `origin = https://github.com/Nefertarigazer/WeChat-Voice-Bridge.git`，`master` 跟踪 `origin/master`。
 7. 用户偏好：中文交流；Muse 的恶作剧/吓唬内容要清掉，但**工作、发布、工程记录一律保留**。
 
-## 4. 当前版本与线上状态（2026-12-14，线上 1.10.0；1.10.1 适配微信 4.2.1.53，待发版）
+## 4. 当前版本与线上状态（2026-12-13，线上 1.10.0；1.10.1 适配微信 4.2.1.53，待发版）
 
 | 项 | 值 |
 | --- | --- |
