@@ -38,26 +38,40 @@ try:
 except Exception:
     pass
 # A deadlock cannot answer the host's heartbeat; this is when the stack is written.
-# The watchdog is armed on the first `phase` call, so a probe that only imports
-# this module does not end as an "exit code" that has nothing to do with the fault.
+# The watchdog budget runs from the last `phase` call (entering a stage of
+# work), never from import: `dump_traceback_later` is a one-shot timer, so
+# arming it once at startup killed every session 45 s after import, including
+# a listening Worker sitting idle in `receive()` between host polls (the
+# 2026-12-14 19:26 crash). Blocking on the host is not a deadlock, so the
+# timer is suspended there (`waiting`) and re-armed by the next `phase`.
 WATCHDOG_SECONDS = float(os.environ.get("WVB_WORKER_WATCHDOG", "45"))
 _armed = False
 
 
 def phase(value):
-    """Name the stage the Worker is in, so a traceback says what it was doing."""
+    """Name the stage the Worker is in, so a traceback says what it was doing.
+
+    Entering a stage of work (re)arms the watchdog: the stage has this long
+    to return before every thread's stack is written and the process ends.
+    """
     global _phase
-    ensure_watchdog()
     _phase = value
+    ensure_watchdog()
+
+
+def waiting(value):
+    """Name the stage where the Worker blocks on the host, watchdog suspended.
+
+    A listening Worker spends its life here between polls; that idle wait
+    must never be mistaken for a stage that never returns.
+    """
+    global _phase
+    _phase = value
+    suspend_watchdog()
 
 
 def ensure_watchdog(seconds=None):
-    """Arm the deadlock watchdog once, the way a Worker starts."""
-    global _armed
-    with _lock:
-        if _armed:
-            return
-        _armed = True
+    """(Re)arm the deadlock watchdog, resetting the budget from now."""
     watchdog(seconds)
 
 
@@ -133,31 +147,45 @@ def install_hooks():
 
 
 def watchdog(seconds=None):
-    """Write every thread's stack if the main loop stops answering for `seconds`.
+    """Write every thread's stack if the current stage stops answering.
 
     The host waits three seconds for a query and then stops the session, so a
     deadlock used to end with no traceback at all. faulthandler's timer runs on
     its own thread and dumps to stderr even while the interpreter is stuck, then
     ends the process so the host sees an exit code instead of a silent hang.
-    `phase` arms it once, so a Worker that starts is covered, and an import that
-    ends before the first phase is not turned into a fake crash.
+    A re-arm replaces the pending timer only after an explicit cancel:
+    `dump_traceback_later` on its own does not reset a timer already running.
+    An import that ends before the first phase never arms the timer at all,
+    so it is not turned into a fake crash.
     """
+    global _armed
     import faulthandler
     try:
+        faulthandler.cancel_dump_traceback_later()
         faulthandler.dump_traceback_later(seconds or WATCHDOG_SECONDS, exit=True, file=sys.stderr)
     except Exception:
+        return
+    with _lock:
+        _armed = True
+
+
+def suspend_watchdog():
+    """Cancel the pending dump without ending the session (idle on the host)."""
+    global _armed
+    import faulthandler
+    try:
+        faulthandler.cancel_dump_traceback_later()
+    except Exception:
         pass
+    with _lock:
+        _armed = False
 
 
 def disarm_watchdog():
     """The host is closing the session: a slow exit is not a deadlock."""
     global _ending
     _ending = True
-    import faulthandler
-    try:
-        faulthandler.cancel_dump_traceback_later()
-    except Exception:
-        pass
+    suspend_watchdog()
 
 
 def _where(tb):

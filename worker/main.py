@@ -18,9 +18,10 @@ from audited_wechat_keys import UnsupportedVersionError
 from ipc_protocol import receive, send
 
 worker_log.install_hooks()
-# Armed for the whole session: a query that never returns is a deadlock, and the
-# stack is the only way to see it. Disarmed when the host closes the session.
-worker_log.watchdog()
+# The watchdog is NOT armed here: its budget runs per stage of work
+# (`phase`) and is suspended while blocked on the host (`waiting`), so an
+# idle listening Worker is never dumped. A stage that never returns is a
+# deadlock, and the stack is the only way to see it.
 
 # A snapshot copy that keeps changing under the reader is retried for this long
 # before the Worker gives up. The copy is a few hundred megabytes at most, so a
@@ -30,6 +31,18 @@ SNAPSHOT_RETRY_SECONDS = float(os.environ.get("WVB_SNAPSHOT_RETRY", "20"))
 SNAPSHOT_RETRY_DELAY = 0.15
 # A busy database is retried for this long before the failure is reported.
 BUSY_RETRY_SECONDS = float(os.environ.get("WVB_BUSY_RETRY", "20"))
+
+# The adapter's SnapshotBusy, bound as a module global by main() when it is
+# lazily imported (the adapter needs the bundled SQLCipher deps, which a
+# fixture Worker may not have). `with_snapshot_retry` catches this name, so
+# until the binding happens the except clause must still be a real class:
+# an unbound name there raises NameError and masks the very failure the
+# retry exists for, SnapshotBusy included (2026-12-14 14:35, worker #B3).
+class _SnapshotBusyPending(Exception):
+    """Stand-in until main() binds the real SnapshotBusy (see above)."""
+
+
+SnapshotBusy = _SnapshotBusyPending
 
 
 def with_snapshot_retry(action, what):
@@ -97,7 +110,7 @@ def main():
     worker_log.line("worker start pid=%d python=%s tag=%s" % (
         os.getpid(), sys.version.split()[0], worker_log.TAG))
     try:
-        worker_log.phase("start-packet")
+        worker_log.waiting("start-packet")
         packet = receive()
         if packet is None:
             worker_log.line("stdin closed before start")
@@ -124,6 +137,9 @@ def main():
             worker_log.phase("import")
             sys.path.insert(0, str(Path(__file__).resolve().parent / "deps"))
             from wechat_adapter import SnapshotBusy, WeChatStore, configure, render_speech, sql
+            # `from` binds a local here; with_snapshot_retry reads the module
+            # global, so bind the same class there or its except NameErrors.
+            globals()["SnapshotBusy"] = SnapshotBusy
             retryable += (SnapshotBusy, sql.OperationalError)
             configure(packet.get("rules"), packet.get("lexicon"))
             worker_log.phase("open-store")
@@ -135,6 +151,7 @@ def main():
                 with_snapshot_retry(lambda: store.open_conversations(conversations), "baseline")
             shards = store.shards
         elif mode == "fixture" and account == ACCOUNT:
+            worker_log.phase("open-store")
             if conversations == [CONVERSATION]:
                 store = FixtureStore(directory)
             else:
@@ -154,8 +171,12 @@ def main():
         send("capabilities", session, generation, mode=mode, shards=shards)
         send("ready", session, generation, account=account, conversation=conversation,
              conversations=conversations if mode != "browse" else [], contacts=portraits)
-        worker_log.phase("ready")
-        while (packet := receive()) is not None:
+        while True:
+            # Blocked on the host: idle between polls, not a missed deadline.
+            worker_log.waiting("receive")
+            packet = receive()
+            if packet is None:
+                break
             if packet.get("session") != session or packet.get("generation") != generation:
                 continue
             kind = packet.get("type")

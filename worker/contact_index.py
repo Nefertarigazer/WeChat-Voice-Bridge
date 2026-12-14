@@ -7,6 +7,7 @@ class ContactIndex:
         self.entries = []
         self.postings = {}
         skipped = 0
+        unindexed = 0
         for row in rows:
             try:
                 username, nick, remark, alias, avatar, modified = row
@@ -29,14 +30,28 @@ class ContactIndex:
             timestamp = modified if isinstance(modified, (int, float)) else 0
             index = len(self.entries)
             self.entries.append((entry, fields, timestamp))
-            grams = set()
-            for field in fields:
-                grams.update(field)
-                grams.update(field[i:i+2] for i in range(len(field)-1))
-            for gram in grams:
-                self.postings.setdefault(gram, set()).add(index)
+            try:
+                grams = set()
+                for field in fields:
+                    grams.update(field)
+                    grams.update(field[i:i+2] for i in range(len(field)-1))
+                for gram in grams:
+                    self.postings.setdefault(gram, set()).add(index)
+            except TypeError as error:
+                # Same rule as the skipped rows above: one row that cannot be
+                # indexed must not cost the whole list. The entry stays
+                # reachable by the empty search; a keyword search may miss
+                # it. Only the row ordinal and field types are logged.
+                unindexed += 1
+                if unindexed == 1:
+                    worker_log.exception(
+                        "contact-index grams row=%d fields=%s" % (
+                            index, ",".join(type(field).__name__ for field in fields)), error)
+                continue
         if skipped:
             worker_log.line("contact-index skipped-rows=%d rows=%d" % (skipped, len(rows)))
+        if unindexed:
+            worker_log.line("contact-index unindexed-rows=%d rows=%d" % (unindexed, len(rows)))
 
     def search(self, query, limit=60):
         query = (query or '').strip().casefold()

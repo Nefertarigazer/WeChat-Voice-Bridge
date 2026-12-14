@@ -29,6 +29,28 @@ class ContactIndexTests(unittest.TestCase):
         self.assertEqual(['p4', 'p1'], [p['id'] for p in index.search('')])
         self.assertEqual(['p4'], [p['id'] for p in index.search('four')])
 
+    def test_a_set_failure_on_every_row_degrades_instead_of_dying(self):
+        # The 2026-12-14 14:35 signature: `set()` itself failing mid-build
+        # ('set_iterator' object is not callable at the setdefault line).
+        # No row value can produce that through _text, so reproduce the
+        # runtime failure directly: every row must survive as an entry
+        # (the empty search still lists it) instead of losing the list.
+        import builtins
+        from unittest import mock
+        real_set = builtins.set
+
+        def failing_set(*args, **kwargs):
+            if not args and not kwargs:
+                raise TypeError("'set_iterator' object is not callable")
+            return real_set(*args, **kwargs)
+
+        rows = [('p1', 'one', '', '', None, 1), ('p2', 'two', '', '', None, 2)]
+        with mock.patch.object(builtins, "set", failing_set):
+            index = ContactIndex(rows)
+        self.assertEqual(2, len(index.entries))
+        self.assertEqual(['p2', 'p1'], [entry['id'] for entry in index.search('')])
+        self.assertEqual([], index.search('one'))  # keyword search degraded, not fatal
+
     def test_an_unhashable_display_value_is_text(self):
         # The same shape as the old crash: a display value that is not a string.
         index = ContactIndex([('p1', {'nick': 'x'}, '', '', None, 0)])

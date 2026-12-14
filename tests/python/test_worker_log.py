@@ -1,4 +1,6 @@
 """The Worker's diagnostics: one line per stage, and a hint of what the copy saw."""
+import os
+import subprocess
 import sys
 import time
 import unittest
@@ -79,6 +81,94 @@ class LineTests(unittest.TestCase):
         self.assertIn("[W-test ", text)
         self.assertIn("hello", text)
         self.assertIn("error probe ValueError bad", text)
+
+
+def _run_child(code, env_extra=None, timeout=20):
+    """Run a watchdog probe in a child interpreter (never arm it in this process)."""
+    env = dict(os.environ)
+    env.update(env_extra or {})
+    return subprocess.run(
+        [sys.executable, "-I", "-B", "-c", code, str(WORKER)],
+        capture_output=True, text=True, env=env, timeout=timeout)
+
+
+class WatchdogTests(unittest.TestCase):
+    """The watchdog budget is per stage of work, suspended while idle on the host.
+
+    Regression (2026-12-14 19:26): armed once at import, the one-shot timer
+    killed a listening Worker 45 s after startup while it sat in `receive()`
+    between polls. `phase` must reset the budget and `waiting` must suspend it.
+    """
+
+    def test_phase_rearms_and_waiting_suspends(self):
+        code = (
+            "import sys, time\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import worker_log\n"
+            "worker_log.phase('stage-a')\n"
+            "time.sleep(0.5)\n"
+            "worker_log.phase('stage-b')\n"
+            "time.sleep(0.5)\n"
+            "print('ALIVE-AFTER-REARM', flush=True)\n"
+            "worker_log.waiting('receive')\n"
+            "time.sleep(1.2)\n"
+            "print('ALIVE-AFTER-IDLE', flush=True)\n"
+            "worker_log.disarm_watchdog()\n")
+        result = _run_child(code, {"WVB_WORKER_WATCHDOG": "0.8"})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("ALIVE-AFTER-REARM", result.stdout)
+        self.assertIn("ALIVE-AFTER-IDLE", result.stdout)
+        self.assertNotIn("Timeout", result.stderr)
+
+    def test_a_stuck_stage_is_still_dumped_and_ended(self):
+        code = (
+            "import sys, time\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import worker_log\n"
+            "worker_log.phase('command:query')\n"
+            "print('STUCK-START', flush=True)\n"
+            "time.sleep(30)\n")
+        result = _run_child(code, {"WVB_WORKER_WATCHDOG": "0.8"})
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("STUCK-START", result.stdout)
+        self.assertIn("Timeout", result.stderr)
+
+
+class SnapshotRetryTests(unittest.TestCase):
+    """with_snapshot_retry must retry SnapshotBusy and never mask other errors.
+
+    Regression (2026-12-14 14:35, worker #B3): the adapter's SnapshotBusy was
+    imported as a local inside main(), so the helper's `except SnapshotBusy`
+    raised NameError for every failure, hiding the original error.
+    """
+
+    def test_unrelated_errors_propagate_and_busy_retries(self):
+        code = (
+            "import sys\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import main\n"
+            "main.worker_log.suspend_watchdog()\n"
+            "main.SNAPSHOT_RETRY_SECONDS = 5\n"
+            "print('BOUND=%s' % (getattr(main, 'SnapshotBusy', '<missing>') is not None), flush=True)\n"
+            "try:\n"
+            "    main.with_snapshot_retry(lambda: (_ for _ in ()).throw(ValueError('boom')), 'probe')\n"
+            "except ValueError:\n"
+            "    print('A-OK', flush=True)\n"
+            "class StubBusy(Exception): pass\n"
+            "main.SnapshotBusy = StubBusy\n"
+            "calls = {'n': 0}\n"
+            "def flaky():\n"
+            "    calls['n'] += 1\n"
+            "    if calls['n'] < 3:\n"
+            "        raise StubBusy('busy')\n"
+            "    return 'recovered'\n"
+            "print('B=%s attempts=%d' % (main.with_snapshot_retry(flaky, 'probe'), calls['n']), flush=True)\n")
+        result = _run_child(code, {"WVB_WORKER_WATCHDOG": "600"})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("BOUND=True", result.stdout)
+        self.assertIn("A-OK", result.stdout)
+        self.assertIn("B=recovered attempts=3", result.stdout)
+        self.assertNotIn("NameError", result.stderr + result.stdout)
 
 
 if __name__ == "__main__":
