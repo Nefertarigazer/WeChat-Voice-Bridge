@@ -21,5 +21,19 @@ class ContactIndexTests(unittest.TestCase):
         self.assertEqual(['b'], [p['id'] for p in index.search('abc')])
         self.assertEqual(1, len(index.search('', 1)))
 
+    def test_a_malformed_row_is_skipped_not_fatal(self):
+        # A schema variant that projects fewer columns used to lose the whole list.
+        index = ContactIndex([('p1', 'one', '', '', None, 1), ('p2', 'two'), None,
+                              (['unhashable'], 'three', '', '', None, 0), ('p4', 'four', '', '', None, 4)])
+        # Newest first: the order the user sees.
+        self.assertEqual(['p4', 'p1'], [p['id'] for p in index.search('')])
+        self.assertEqual(['p4'], [p['id'] for p in index.search('four')])
+
+    def test_an_unhashable_display_value_is_text(self):
+        # The same shape as the old crash: a display value that is not a string.
+        index = ContactIndex([('p1', {'nick': 'x'}, '', '', None, 0)])
+        self.assertEqual(['p1'], [p['id'] for p in index.search('p1')])
+        self.assertEqual('<dict>', index.entries[0][0]['name'])
+
 if __name__ == '__main__':
     unittest.main()

@@ -28,21 +28,38 @@ public sealed class SessionCache : IDisposable
 
     public SessionCache(Guid id, string? preferredRoot = null)
     {
-        root = ResolveRoot(preferredRoot);
-        Directory.CreateDirectory(root);
-        CheckDirectory(root);
-        // Sessions that ended in a crash leave their copies behind.
-        CleanRoot(root);
-        PathName = Path.Combine(root, id.ToString("N"));
-        Directory.CreateDirectory(PathName);
-        CheckDirectory(PathName);
-        lease = File.Open(Path.Combine(PathName, Marker), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        try
+        {
+            root = ResolveRoot(preferredRoot);
+            Directory.CreateDirectory(root);
+            CheckDirectory(root);
+            // Sessions that ended in a crash leave their copies behind.
+            CleanRoot(root);
+            PathName = Path.Combine(root, id.ToString("N"));
+            Directory.CreateDirectory(PathName);
+            CheckDirectory(PathName);
+            lease = File.Open(Path.Combine(PathName, Marker), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The cache lives beside the WeChat data, so a full or read-only volume
+            // fails here before the Worker starts.
+            WorkerLog.Write($"cache create-failed {error.GetType().Name} {(error as IOException)?.HResult:X8}");
+            throw;
+        }
     }
 
     public void Dispose()
     {
-        lease.Dispose();
-        Clean(PathName);
+        try
+        {
+            lease.Dispose();
+            Clean(PathName);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            WorkerLog.Write($"cache cleanup-skipped {error.GetType().Name}");
+        }
     }
 
     public static int CleanResiduals(string? preferredRoot = null)

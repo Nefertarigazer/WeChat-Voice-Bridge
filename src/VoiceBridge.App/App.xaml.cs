@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using VoiceBridge.Core;
 using VoiceBridge.FishAudio;
+using VoiceBridge.WeChat;
 
 namespace VoiceBridge.App;
 
@@ -32,6 +34,9 @@ public partial class App : Application
         try { SetCurrentProcessExplicitAppUserModelID(AppUserModelId); }
         catch (Exception) { /* Taskbar grouping is optional; never block startup. */ }
         base.OnStartup(e);
+        // A crash that used to close the window without a trace now leaves one line
+        // in app.log: the exception type, the frame that raised it and the build.
+        InstallCrashHandlers();
         // Before any window exists, so the first frame is already in the saved theme
         // (the update helper window included).
         Theme.Apply(Theme.ReadSaved());
@@ -163,5 +168,96 @@ public partial class App : Application
         host?.Dispose();
         instance?.Dispose();
         base.OnExit(e);
+    }
+
+    private static int crashLines;
+
+    /// <summary>
+    /// Records an unhandled exception before the process ends. Only the type, the
+    /// deepest frame in our own code and the build are written: an exception
+    /// message can quote chat text, so it never reaches the file.
+    /// </summary>
+    private void InstallCrashHandlers()
+    {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            Record("界面线程未处理异常", args.Exception, "继续运行");
+            // The window stays usable; the line above is what a later report needs.
+            args.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            Record("进程未处理异常", args.ExceptionObject as Exception,
+                args.IsTerminating ? "进程即将结束" : "进程继续");
+        // A fault in native code (a WPF renderer, an audio driver, SQLCipher) and a
+        // stack overflow kill the process before .NET can raise an exception. The
+        // last-resort filter leaves a line in app.log instead of a silent window close.
+        try { CrashOnFault.Start(Record); }
+        catch (Exception) { /* Diagnostics never block startup. */ }
+        // Some faults end the process with no exception at all (__fastfail, a killed
+        // thread): the wake-up thread then leaves one line saying the process is
+        // gone, so "app.log stops, window gone" has a named end.
+        try { CrashOnFault.WatchForMissingExit(); }
+        catch (Exception) { /* Diagnostics never block startup. */ }
+        try
+        {
+            Environment.SetEnvironmentVariable("WVB_CRASH_FAULT_HANDLER", CrashOnFault.Entry.ToInt64().ToString());
+            // A managed crash writes its dump to stderr, and this process has none.
+            Environment.SetEnvironmentVariable("DOTNET_DbgEnableMiniDump", "0");
+        }
+        catch (Exception) { /* Only a test reads the first one. */ }
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Record("未观察的任务异常", args.Exception, "已忽略");
+            args.SetObserved();
+        };
+    }
+
+    private static void Record(string what, Exception? error, string outcome)
+    {
+        if (System.Threading.Interlocked.Increment(ref crashLines) > 20)
+            return;
+        var line = $"{what}：{error?.GetType().FullName ?? "未知"}";
+        try
+        {
+            if (error != null)
+            {
+                var frames = new System.Diagnostics.StackTrace(error, fNeedFileInfo: false).GetFrames();
+                var frame = frames?.FirstOrDefault(item => item.GetMethod()?.DeclaringType?.Assembly == typeof(App).Assembly);
+                if (frame?.GetMethod() is { } method)
+                    line += $" @ {method.DeclaringType?.Name}.{method.Name}";
+            }
+        }
+        catch (Exception)
+        {
+            // A stack trace is a convenience, never a reason to lose the line.
+        }
+        // The registry keeps the whole line in its crash report even when the
+        // crash dump is switched off; the process id in the Application log ties
+        // Windows' own record (Event 1000) to this one.
+        var report = $"{line}（{outcome}；{UpdateProcess.CurrentVersion}；进程 {Environment.ProcessId}）";
+        if (AppLog.Write(report) is null)
+            ReportToWindows(line);
+    }
+
+    /// <summary>
+    /// The second copy, for the case the log file itself cannot be written: the
+    /// Application event log keeps the line, and Windows' own crash event names
+    /// the faulting module and code beside it.
+    /// </summary>
+    private static void ReportToWindows(string line)
+    {
+        try
+        {
+            using var eventLog = new System.Diagnostics.EventLog("Application") { Source = "WeChatVoiceBridge" };
+            // A new source needs the registry, which a standard user can read but
+            // not write; the log then keeps only the last line of app.log.
+            if (!System.Diagnostics.EventLog.SourceExists("WeChatVoiceBridge"))
+                System.Diagnostics.EventLog.CreateEventSource("WeChatVoiceBridge", "Application");
+            eventLog.WriteEntry(line, System.Diagnostics.EventLogEntryType.Error, 5000);
+        }
+        catch (Exception)
+        {
+            // A profile that may not write the event log still has the file.
+        }
     }
 }

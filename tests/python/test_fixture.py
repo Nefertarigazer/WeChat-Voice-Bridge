@@ -86,8 +86,14 @@ class ProtocolTests(unittest.TestCase):
     def test_no_access_before_start_and_eof_stops(self):
         with tempfile.TemporaryDirectory() as path:
             with self.spawn(path) as process:
-                self.assertEqual(0, process.communicate(timeout=5)[1].count(b"Traceback"))
+                output, error = process.communicate(timeout=5)
                 self.assertEqual(0, process.returncode)
+                self.assertEqual(b"", output)
+                self.assertEqual(0, error.count(b"Traceback"))
+                # The Worker says what it was doing, under the host's tag.
+                self.assertIn(b"[- ", error)
+                self.assertIn(b"worker start", error)
+                self.assertIn(b"stdin closed before start", error)
                 self.assertEqual([], os.listdir(path))
 
     def test_protocol_is_scoped_and_stop_is_acknowledged(self):
@@ -99,16 +105,71 @@ class ProtocolTests(unittest.TestCase):
                 dict(type="query", session=session, generation=4),
                 dict(type="stop", session=session, generation=4),
             ]
-            with self.spawn(path) as process:
+            with self.spawn(path, tag="W9") as process:
                 data = b"".join(json.dumps(packet).encode() + b"\n" for packet in packets)
                 output, error = process.communicate(data, timeout=5)
-                self.assertEqual(b"", error)
                 self.assertEqual(0, process.returncode)
                 frames = [json.loads(line) for line in output.splitlines()]
                 self.assertEqual(["capabilities", "ready", "heartbeat", "stopped"], [frame["type"] for frame in frames])
                 self.assertTrue(all(frame["session"] == session for frame in frames))
+                # stdout carries the protocol only; the tag joins stderr to this process.
+                self.assertNotIn(b"W9", output)
+                self.assertIn(b"[W9 ", error)
+                self.assertIn(b"stopped after", error)
+
+    def test_an_unknown_command_leaves_one_structured_line(self):
+        with tempfile.TemporaryDirectory() as path:
+            session = str(uuid4())
+            packets = [
+                dict(type="start", session=session, generation=1, account=ACCOUNT, conversation=CONVERSATION),
+                # A command this mode does not know: reported as the generic Worker failure.
+                dict(type="vanish", session=session, generation=1),
+            ]
+            with self.spawn(path, tag="W8") as process:
+                data = b"".join(json.dumps(packet).encode() + b"\n" for packet in packets)
+                output, error = process.communicate(data, timeout=5)
+                frames = [json.loads(line) for line in output.splitlines()]
+                self.assertEqual(2, process.returncode, (frames, error.decode('utf-8', 'replace')))
+                self.assertEqual("error", frames[-1]["type"])
+                self.assertEqual("worker", frames[-1]["code"])
+                # Type, the raising frame, the phase and the frame itself, without chat text.
+                self.assertIn(b"error worker ValueError invalid command", error)
+                self.assertIn(b"at main.py:", error)
+                self.assertIn(b"phase=command:vanish", error)
+                self.assertIn(b"Traceback (most recent call last)", error)
+                self.assertEqual(1, error.count(b"error worker "))
+                self.assertEqual(2, process.returncode)
+
+    def test_missing_dependency_names_itself(self):
+        with tempfile.TemporaryDirectory() as path:
+            # A reachable, but not a readable, interpreter: the Worker reports which
+            # import failed instead of exiting without a line.
+            with tempfile.TemporaryDirectory() as root:
+                Path(root, "account", "db_storage", "message").mkdir(parents=True)
+                Path(root, "account", "db_storage", "contact").mkdir(parents=True)
+                Path(root, "account", "db_storage", "contact", "contact.db").write_bytes(b"")
+                session = str(uuid4())
+                packet = dict(type="start", session=session, generation=1, account="account",
+                              conversation=CONVERSATION, mode="wechat", root=root, pids=[0], version="4.2.1.53")
+                with self.spawn(path, tag="W7") as process:
+                    output, error = process.communicate(json.dumps(packet).encode() + b"\n", timeout=30)
+                    frames = [json.loads(line) for line in output.splitlines()]
+                    self.assertEqual("error", frames[-1]["type"])
+                    # Named module, the frame that imported it, no chat data.
+                    self.assertIn(b"error dependency ModuleNotFoundError", error)
+                    self.assertIn(b"at wechat_adapter.py:17", error)
+                    self.assertEqual(2, process.returncode)
 
     @staticmethod
-    def spawn(path):
-        return subprocess.Popen([sys.executable, "-I", "-B", "-u", str(WORKER / "main.py"), "--fixture", path],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    def spawn(path, tag=None, script="main.py"):
+        environment = dict(os.environ)
+        if tag:
+            environment["WVB_WORKER_TAG"] = tag
+        if script == "main.py":
+            target = WORKER / script
+        else:
+            # The protocol doubles that the C# tests also use.
+            target = Path(__file__).resolve().parents[2] / "tests" / "VoiceBridge.Tests" / script
+        return subprocess.Popen([sys.executable, "-I", "-B", "-u", str(target), "--fixture", path],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                env=environment)

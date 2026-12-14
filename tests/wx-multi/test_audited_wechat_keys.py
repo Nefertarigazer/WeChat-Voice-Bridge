@@ -5,7 +5,7 @@ Run (from the repository root, after the wx-multi merge):
 
 The original slice is frozen at tests/wx-multi/slice/audited_wechat_keys.py and
 MUST NOT be edited. IMPL/MAIN point at the real shipped worker files, so this
-58-check equivalence gate keeps guarding the actual production code.
+59-check equivalence gate keeps guarding the actual production code.
 
 What this test does (read-only, no WeChat, no Windows):
   * patches ctypes.WinDLL so the module imports on Linux;
@@ -45,6 +45,9 @@ IMPL = ROOT / 'worker' / 'audited_wechat_keys.py'   # merged implementation
 MAIN = ROOT / 'worker' / 'main.py'                  # merged worker entry point
 
 PASS = 0
+
+# The merged implementation logs through the worker's own diagnostics module.
+sys.path.insert(0, str(ROOT / 'worker'))
 
 
 def check(name, cond):
@@ -382,6 +385,10 @@ _stubs = {
 _saved_modules = {name: sys.modules.get(name) for name in _stubs}
 sys.modules.update(_stubs)
 _saved_argv = list(sys.argv)
+_saved_stderr = sys.stderr
+_lines = []
+import io
+sys.stderr = io.StringIO()
 rc = None
 main_mod = None
 try:
@@ -393,6 +400,8 @@ try:
         rc = main_mod.main()
 finally:
     sys.argv = _saved_argv
+    _lines = sys.stderr.getvalue().splitlines()
+    sys.stderr = _saved_stderr
     for name, module in _saved_modules.items():
         if module is None:
             sys.modules.pop(name, None)
@@ -408,5 +417,7 @@ check('R1: error message keeps the Chinese "不支持此版本" reason',
 check('R1: unsupported version no longer falls through to generic "worker"',
       not any(s["code"] == "worker" for s in _errs))
 check('R1: main.py returns a non-zero exit code on refusal', rc not in (0, None))
+check('R1: the refusal is named in the diagnostics, with its version',
+      any("unsupported-version" in s and "9.9.9.9" in s for s in _lines))
 
 print('\nALL SELF-CHECKS PASSED (' + str(PASS) + ' checks)')

@@ -205,6 +205,9 @@ public partial class MainWindow : Window
         }
 
         controller.Changed += _ => Dispatcher.InvokeAsync(Render);
+        // A session that ends on an unexpected exception says which one, and where,
+        // in worker.log. The window keeps showing the same fixed sentence.
+        controller.Diagnose = line => WorkerLog.Write(line);
         controller.Processed += item =>
         {
             var stamp = controller.ActiveStamp;
@@ -513,11 +516,12 @@ public partial class MainWindow : Window
             ResultsPanel.Visibility = Visibility.Collapsed;
             ContactHint.Text = error.Message;
         }
-        catch (Exception)
+        catch (Exception error)
         {
             if (token.IsCancellationRequested || ContactSearch.Text.Trim() != keyword) return;
             ResultsPanel.Visibility = Visibility.Collapsed;
             ContactHint.Text = "暂时无法读取微信联系人。";
+            AppLog.Write($"联系人搜索失败：{error.GetType().Name}。");
         }
         finally
         {
@@ -746,7 +750,7 @@ public partial class MainWindow : Window
             if (VersionGate.IsUnsupported(error.Message))
                 _ = VersionGate.ShowForAsync(this, error.Message, ProbeUpdateForGateAsync);
         }
-        catch (Exception) { notice = "无法开始，请检查高级设置。"; }
+        catch (Exception error) { notice = "无法开始，请检查高级设置。"; AppLog.Write($"开始监听失败：{error.GetType().Name}。"); }
         Render();
     }
 
@@ -803,7 +807,7 @@ public partial class MainWindow : Window
             manualTask = PreviewOperationAsync(wechat, contact.Profile, speech, player, manualCancel.Token);
         }
         catch (BridgeException error) { notice = error.Message; }
-        catch (Exception) { notice = "无法开始试听，请检查联系人和语音服务配置。"; }
+        catch (Exception error) { notice = "无法开始试听，请检查联系人和语音服务配置。"; AppLog.Write($"试听启动失败：{error.GetType().Name}。"); }
         Render();
     }
 
@@ -838,7 +842,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { notice = "试听已取消。"; }
         catch (BridgeException error) { notice = error.Message; }
-        catch (Exception) { notice = "读取试听消息失败。"; }
+        catch (Exception error) { notice = "读取试听消息失败。"; AppLog.Write($"试听读取失败：{error.GetType().Name}。"); }
         finally
         {
             manualCancel?.Dispose();
@@ -1591,9 +1595,10 @@ public partial class MainWindow : Window
             if (!updateHandoff)
                 SessionCache.CleanResiduals(ReadStoredSettings().WeChatRoot);
         }
-        catch (Exception)
+        catch (Exception error)
         {
             // Closing the process releases the Worker Job handle even after a hung audio driver.
+            AppLog.Write($"退出时清理未完成：{error.GetType().Name}。");
             if (!updateHandoff)
                 Environment.Exit(1);
         }

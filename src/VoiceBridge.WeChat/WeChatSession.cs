@@ -234,7 +234,16 @@ public sealed record WeChatSession(string Root, string Account, string Directory
             if (!process.HasExited && process.StartTime == ProcessStarted)
                 return;
         }
-        catch (ArgumentException) { }
+        catch (ArgumentException error)
+        {
+            WorkerLog.Write($"wechat-process gone {error.GetType().Name}");
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // Access to the process was lost (elevation change, protected process).
+            WorkerLog.Write($"wechat-process unreadable {error.GetType().Name}");
+            throw new BridgeException("无法确认微信进程状态，请重新开始监听。");
+        }
         throw new BridgeException("微信进程已退出或重启，请重新开始监听。");
     }
 }

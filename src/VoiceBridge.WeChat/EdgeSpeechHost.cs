@@ -19,7 +19,6 @@ public sealed class EdgeSpeechHost : IDisposable
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly string scriptPath;
     private Process? process;
-    private WorkerJob? job;
     private bool disposed;
 
     /// <param name="scriptPath">Only tests point this elsewhere; the app uses its own worker folder.</param>
@@ -123,10 +122,8 @@ public sealed class EdgeSpeechHost : IDisposable
         info.ArgumentList.Add("-I");
         info.ArgumentList.Add("-B");
         info.ArgumentList.Add(scriptPath);
-        job = new WorkerJob();
         var child = Process.Start(info) ?? throw new BridgeException("无法启动 Edge 朗读组件。");
-        try { job.Attach(child); }
-        catch (Exception) { /* Lifetime binding is best effort; Dispose still stops it. */ }
+        WorkerPin.Pin(child);
         process = child;
         // Stderr only carries short failure codes; drain it so the pipe never fills.
         _ = Task.Run(async () =>
@@ -163,8 +160,6 @@ public sealed class EdgeSpeechHost : IDisposable
             catch (Exception) { }
             child.Dispose();
         }
-        job?.Dispose();
-        job = null;
     }
 
     public void Dispose()

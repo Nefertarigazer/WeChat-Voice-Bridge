@@ -61,7 +61,10 @@ import hashlib
 import hmac as hmac_mod
 import re
 import struct
+import time
 from typing import Dict, List, Optional, Tuple
+
+import worker_log as _log
 
 # SQLCipher page format constants (same as original slice; stable across 4.x).
 PAGE_SZ = 4096
@@ -396,8 +399,12 @@ class WeChatDB:
                                     seen: set) -> set:
         h = _k32.OpenProcess(16 | 1024, False, pid)
         if not h:
+            _log.line('scan pid=%d open-process-failed winerror=%d' % (
+                pid, ctypes.get_last_error()))
             return set()
         out: set = set()
+        started = time.monotonic()
+        _stats = dict(needles=0, blobs=0, node=0, config=0, blob=0, read_failures=0)
         try:
 
             def read(addr: int, n: int):
@@ -405,31 +412,41 @@ class WeChatDB:
                 br = ctypes.c_size_t(0)
                 if _k32.ReadProcessMemory(h, ctypes.c_void_p(addr), buf, n, ctypes.byref(br)) and br.value:
                     return buf.raw[:br.value]
+                _stats['read_failures'] += 1
                 return None
             needles = self._find_bytes(h, read, params.needle)
+            _stats['needles'] = len(needles)
             pairs = [struct.pack('<Q', addr) + struct.pack('<Q', len(params.needle)) for addr in needles]
             for pair in pairs:
                 for qaddr in self._find_bytes(h, read, pair):
                     node = read(qaddr - params.node_back, 80)
                     if not node or len(node) < 64:
+                        _stats['node'] += 1
                         continue
                     if struct.unpack_from('<Q', node, 16)[0] not in needles:
+                        _stats['node'] += 1
                         continue
                     if struct.unpack_from('<Q', node, 24)[0] != len(params.needle):
+                        _stats['node'] += 1
                         continue
                     config_ptr = struct.unpack_from('<Q', node, params.config_ptr_offset)[0]
                     if not 65536 <= config_ptr < 140737488355328:
+                        _stats['config'] += 1
                         continue
                     obj = read(config_ptr + params.blob_object_offset, 40)
                     if not obj or len(obj) < 24:
+                        _stats['blob'] += 1
                         continue
                     data_ptr = struct.unpack_from('<Q', obj, params.blob_ptr_offset)[0]
                     data_len = struct.unpack_from('<Q', obj, params.blob_len_offset)[0]
                     if not (0 < data_len <= params.blob_max and 65536 <= data_ptr < 140737488355328):
+                        _stats['blob'] += 1
                         continue
                     blob = read(data_ptr, int(data_len))
                     if not blob or len(blob) != data_len:
+                        _stats['blob'] += 1
                         continue
+                    _stats['blobs'] += 1
                     for mask in params.masks:
                         if not mask:
                             decoded = blob
@@ -451,8 +468,17 @@ class WeChatDB:
                                 out.add((cand, None))
                                 if s + 96 <= len(run):
                                     out.add((cand, bytes.fromhex(run[s + 64:s + 96])))
+        except OSError as error:
+            # A process that exits mid-scan, or one we may not read.
+            _log.exception('scan pid=%d' % pid, error)
+            raise
         finally:
             _k32.CloseHandle(h)
+            _log.line('scan pid=%d candidates=%d needles=%d blobs=%d rejected node=%d config=%d '
+                      'blob=%d read-failed=%d ms=%d' % (
+                          pid, len(out), _stats['needles'], _stats['blobs'], _stats['node'],
+                          _stats['config'], _stats['blob'], _stats['read_failures'],
+                          (time.monotonic() - started) * 1000))
         return out
 
     def _keys_from_candidates(self, cands) -> Dict[str, bytes]:
@@ -466,6 +492,7 @@ class WeChatDB:
         produce non-SQLite output.
         """
         keys: Dict[str, bytes] = {}
+        unreadable = []
         for cand, salt in cands:
             for rel, path, _ in self._db_files:
                 if rel in keys:
@@ -473,7 +500,12 @@ class WeChatDB:
                 try:
                     with open(path, 'rb') as f:
                         page1 = f.read(PAGE_SZ)
-                except OSError:
+                except OSError as error:
+                    # One entry per database; the same list is reported once below.
+                    # A database being rewritten by WeChat is transient, a missing
+                    # one is not, so both name their Windows error code.
+                    if len(unreadable) < 8:
+                        unreadable.append('%s:%s' % (rel, getattr(error, 'winerror', None) or error.errno))
                     continue
                 if _verify_enc_key(cand, page1):
                     keys[rel] = cand
@@ -481,6 +513,8 @@ class WeChatDB:
                 if salt and _verify_enc_key(cand, page1, salt=salt):
                     keys[rel] = cand + salt
                     break
+        if unreadable:
+            _log.line('verify unreadable=%s' % ','.join(unreadable))
         return keys
 
     @staticmethod
@@ -545,6 +579,7 @@ class WeChatDB:
         k32.Module32NextW.argtypes = [ctypes.c_void_p, ctypes.POINTER(_MODULEENTRY32W)]
         snap = k32.CreateToolhelp32Snapshot(0x08 | 0x10, pid)
         if not snap or snap == -1 or snap == (1 << 64) - 1:
+            _log.line('module pid=%d snapshot-failed winerror=%d' % (pid, ctypes.get_last_error()))
             return None
         try:
             me = _MODULEENTRY32W()

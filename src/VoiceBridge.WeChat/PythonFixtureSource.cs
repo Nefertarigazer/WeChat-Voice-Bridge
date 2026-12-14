@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using Microsoft.Win32.SafeHandles;
 using VoiceBridge.Core;
 
 namespace VoiceBridge.WeChat;
@@ -33,15 +36,19 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
     private int overflow;
     private long fileEvent;
     private SessionCache? cache;
-    private WorkerJob? job;
     private Process? process;
     private bool attached;
     private FileSystemWatcher? watcher;
     private Task? stderrDrain;
+    private WorkerDiagnostics? diagnostics;
     private SessionStamp stamp;
     private string[] peers = [];
     private bool stopped;
     private long nextProcessCheck;
+    private int consecutiveBusy;
+    private int busyCount;
+    private int exchangeTimeout;
+    private int protocolRejects;
 
     /// <summary>
     /// Querying WeChat's process on every poll (about once a second) keeps an open
@@ -50,11 +57,39 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
     /// </summary>
     private void CheckWeChatOccasionally()
     {
+        CheckWeChatOccasionally(null);
+    }
+
+    private void CheckWeChatOccasionally(string? context)
+    {
         if (wechat is null) return;
         var now = Stopwatch.GetTimestamp();
         if (now < Volatile.Read(ref nextProcessCheck)) return;
         Volatile.Write(ref nextProcessCheck, now + Stopwatch.Frequency * 10);
-        wechat.CheckRunning();
+        try
+        {
+            wechat.CheckRunning();
+        }
+        catch (BridgeException error)
+        {
+            ObserveDeath(context ?? "wechat-process");
+            diagnostics?.Warn($"wechat-process check-failed {error.GetType().Name}");
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The worker's process is gone while the session was still running. Only the
+    /// exit code says whether it crashed (a Windows access violation ends a process
+    /// with 0xC0000005) or was killed; without this line the window only showed
+    /// "消息 Worker 已退出" and the code was lost with the process.
+    /// </summary>
+    private void ObserveDeath(string context, string? exit = null)
+    {
+        // Ended means the run is closed already; the process having exited is the
+        // very thing this line reports, so it must not keep the line out.
+        if (diagnostics is { Ended: false } alive)
+            alive.ObserveDeath(context, exit);
     }
 
     public event Action<string>? Warning;
@@ -98,7 +133,9 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
             throw new BridgeException("缺少 Python 3.12 Worker。请运行发布版或按配置说明创建虚拟环境。");
 
         cache = new(stamp.Id, wechat?.Root);
-        job = new();
+        // The Worker prints its own diagnostics to stderr; the tag lets worker.log
+        // join them to this process.
+        diagnostics = WorkerDiagnostics.ForListening(script);
         var info = new ProcessStartInfo(python)
         {
             CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true,
@@ -108,12 +145,21 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
         foreach (var arg in new[] { "-I", "-B", "-u", script, "--fixture", cache.PathName })
             info.ArgumentList.Add(arg);
         info.Environment.Remove("FISH_API_KEY");
+        // A traceback is the one place where the Worker's own words reach the log:
+        // with PYTHONIOENCODING unset the child writes its stderr in the console's
+        // code page, and the question marks that replaces every Chinese character
+        // would leave a file whose paths cannot be read.
+        info.Environment["PYTHONIOENCODING"] = "utf-8";
+        info.Environment["WVB_WORKER_TAG"] = diagnostics.Tag;
         process = Process.Start(info) ?? throw new BridgeException("无法启动 Python Worker。");
-        job.Attach(process);
+        diagnostics.Attach(process, WorkerPin.Pin(process));
         attached = true;
-        stderrDrain = WorkerLog.DrainAsync(process.StandardError);
+        stderrDrain = WorkerLog.DrainAsync(process.StandardError, diagnostics.Tag, diagnostics.Kind);
 
         var mode = wechat == null ? "fixture" : "wechat";
+        // A request is answered by this thread only, so a crash report names the
+        // Worker whenever the fault happens here.
+        CrashOnFault.NameThread((uint)Environment.CurrentManagedThreadId, diagnostics.Tag);
         appliedReadings = currentReadings?.Invoke() ?? rules;
         using var deadline = Deadline(token, TimeSpan.FromSeconds(wechat == null ? 8 : 45));
         try
@@ -161,7 +207,23 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
+            diagnostics?.Warn("startup-timeout");
+            // The exit code is written while the worker handle is still open.
+            ObserveDeath("startup-timeout");
             throw new BridgeException("Python Worker 初始化超时。");
+        }
+        catch (Exception error) when (error is not BridgeException)
+        {
+            // A malformed start reply (a missing field, a wrong type) must not leave
+            // the session with only the generic message.
+            diagnostics?.Warn($"startup-failed {error.GetType().Name}");
+            ObserveDeath("startup-failed");
+            throw;
+        }
+        catch (BridgeException)
+        {
+            ObserveDeath("startup-rejected");
+            throw;
         }
         if (options.Mode != WatchMode.PollingOnly)
         {
@@ -191,58 +253,112 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
     public async Task RunAsync(Func<ChatMessage, Admission> admit, CancellationToken token)
     {
         var nextPoll = Stopwatch.GetTimestamp(); // Covers the baseline-to-RUNNING transition.
-        var consecutiveBusy = 0;
+        consecutiveBusy = 0;
         while (!token.IsCancellationRequested)
         {
-            while (wake.Reader.TryRead(out _)) { }
-            if (process!.HasExited)
-                throw new BridgeException("消息 Worker 已退出。");
-            await RenderQueuedSpeechAsync(token);
-            var pendingDemos = Interlocked.Exchange(ref demos, 0);
-            for (var i = 0; i < pendingDemos; i++)
-                await ExchangeAsync("demo", token, "injected");
-            var notice = Interlocked.Exchange(ref fileEvent, 0);
-            var recoveredOverflow = Interlocked.Exchange(ref overflow, 0) != 0;
-            if (recoveredOverflow)
-                Warning?.Invoke("文件通知异常，使用增量查询与轮询兜底。");
-
-            if (notice != 0 || recoveredOverflow || Stopwatch.GetTimestamp() >= nextPoll)
+            try
             {
-                if (notice != 0)
-                {
-                    await Task.Delay(options.CoalesceMs, token);
-                    Interlocked.Exchange(ref fileEvent, 0);
-                }
-                var retry = 0;
-                int count;
-                do
-                {
-                    await RenderQueuedSpeechAsync(token);
-                    count = await QueryAsync(admit, notice, token);
-                    consecutiveBusy = count < 0 ? consecutiveBusy + 1 : 0;
-                    if (consecutiveBusy >= 8)
-                        throw new BridgeException("数据库持续繁忙，监听已停止。");
-                    if (count > 0 || notice == 0 || retry == options.RetryMs.Length)
-                        break;
-                    await Task.Delay(options.RetryMs[retry++], token);
-                } while (true);
-
-                // A full page can leave unread rows. Yield between pages while preserving single flight.
-                nextPoll = count >= 32
-                    ? Stopwatch.GetTimestamp()
-                    : Stopwatch.GetTimestamp() + Stopwatch.Frequency * options.PollMs / 1000;
-                continue;
+                nextPoll = await RunOnceAsync(admit, token, nextPoll);
             }
+            catch (BridgeException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error) when (!token.IsCancellationRequested)
+            {
+                // A failure nobody has explained yet. The filter must not depend on
+                // the state of the Worker: one that turns false while the exception
+                // is in flight lets it pass unread, and the reason is lost.
+                // Only a Worker that stopped talking is a death: ReceiveAsync
+                // reports that before it throws, so a death already seen here is
+                // not written twice, and an error packet the Worker sent while
+                // still running is not one.
+                if (diagnostics is { } seen && !seen.DeathObserved && process is { HasExited: true })
+                {
+                    ObserveDeath("poll", ExitCode());
+                }
+                // These lines are in the queue behind the Worker's own last words
+                // (a traceback, or the last reply); read them now, or the closing
+                // run leaves them out.
+                if (diagnostics is { DeathObserved: true })
+                    WorkerLog.Flush(TimeSpan.FromSeconds(1));
+                if (error is not BridgeException) diagnostics?.Warn($"host-fault {error.GetType().Name}: {error.Message}");
+                throw;
+            }
+        }
+    }
 
+    private async Task<long> RunOnceAsync(Func<ChatMessage, Admission> admit, CancellationToken token, long nextPoll)
+    {
+        while (wake.Reader.TryRead(out _)) { }
+        if (!attached)
+        {
+            // The Worker ended before it answered the start (a stop while it
+            // was starting, or a crash on the first request): its exit code is
+            // read now, while the end of that run has not been written yet.
+            ObserveDeath("poll");
+            throw new BridgeException("消息 Worker 已退出。");
+        }
+        if (process!.HasExited)
+        {
+            var exit = ExitCode();
+            ObserveDeath("poll", exit);
+            diagnostics?.Warn($"exited-unexpectedly {exit}");
+            throw new BridgeException("消息 Worker 已退出。");
+        }
+        CheckWeChatOccasionally("poll");
+        await RenderQueuedSpeechAsync(token);
+        var pendingDemos = Interlocked.Exchange(ref demos, 0);
+        for (var i = 0; i < pendingDemos; i++)
+            await ExchangeAsync("demo", token, "injected");
+        var notice = Interlocked.Exchange(ref fileEvent, 0);
+        var recoveredOverflow = Interlocked.Exchange(ref overflow, 0) != 0;
+        if (recoveredOverflow)
+            Warning?.Invoke("文件通知异常，使用增量查询与轮询兜底。");
+
+        if (notice == 0 && !recoveredOverflow && Stopwatch.GetTimestamp() < nextPoll)
+        {
             using var delay = Deadline(token, Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp(), nextPoll));
             try { await wake.Reader.WaitToReadAsync(delay.Token); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+            return nextPoll;
         }
+        if (notice != 0)
+        {
+            await Task.Delay(options.CoalesceMs, token);
+            Interlocked.Exchange(ref fileEvent, 0);
+        }
+        var retry = 0;
+        int count;
+        do
+        {
+            await RenderQueuedSpeechAsync(token);
+            count = await QueryAsync(admit, notice, token);
+            if (count == -1)
+            {
+                busyCount++;
+                if (busyCount == 1 || busyCount % 3 == 0)
+                    diagnostics?.Warn($"database-busy count={busyCount}");
+            }
+            consecutiveBusy = count < 0 ? consecutiveBusy + 1 : 0;
+            if (consecutiveBusy >= 8)
+            {
+                diagnostics?.Warn("database-busy-8");
+                throw new BridgeException("数据库持续繁忙，监听已停止。");
+            }
+            if (count > 0 || notice == 0 || retry == options.RetryMs.Length)
+                break;
+            await Task.Delay(options.RetryMs[retry++], token);
+        } while (true);
+
+        // A full page can leave unread rows. Yield between pages while preserving single flight.
+        return count >= 32
+            ? Stopwatch.GetTimestamp()
+            : Stopwatch.GetTimestamp() + Stopwatch.Frequency * options.PollMs / 1000;
     }
 
     public async Task<string> RenderSpeechAsync(ChatMessage message, CancellationToken token)
     {
-        token.ThrowIfCancellationRequested();
         if (currentReadings is null || message.Speech is not { } speech)
             return message.Text;
         var snapshot = currentReadings();
@@ -283,6 +399,7 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
+                diagnostics?.Warn("speech-timeout");
                 throw new BridgeException("词库朗读转换超时，监听已停止。");
             }
         }
@@ -297,7 +414,6 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
 
     private async Task<int> QueryAsync(Func<ChatMessage, Admission> admit, long notice, CancellationToken token)
     {
-        CheckWeChatOccasionally();
         var requested = Stopwatch.GetTimestamp();
         var packet = await ExchangeAsync("query", token, "message", "heartbeat", "warning");
         var kind = packet.GetProperty("type").GetString();
@@ -342,6 +458,7 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
+            diagnostics?.Warn($"ack-timeout");
             throw new BridgeException("消息确认超时，监听已停止。");
         }
         return keys.Count;
@@ -364,7 +481,8 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
 
     private async Task<JsonElement> ExchangeAsync(string type, CancellationToken token, params string[] responseTypes)
     {
-        using var deadline = Deadline(token, TimeSpan.FromSeconds(type == "query" && peers.Length > 1 ? 8 : 3));
+        var budget = type == "query" && peers.Length > 1 ? 8 : 3;
+        using var deadline = Deadline(token, TimeSpan.FromSeconds(budget));
         try
         {
             await SendAsync(new { type, session = stamp.Id, generation = stamp.Generation }, deadline.Token);
@@ -372,10 +490,50 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
+            // A timer on the Worker's side writes every thread's stack after 45
+            // seconds; this line says how long the query had been waiting. The
+            // answer comes from a Worker that shut its pipes instead of one that
+            // never wrote, and only the end of its process tells the two apart.
+            var exit = ExitCode();
+            ObserveDeath("query-timeout", exit);
+            exchangeTimeout++;
+            diagnostics?.Warn($"timeout command={type} budget={budget}s count={exchangeTimeout} {exit}");
             throw new BridgeException("消息 Worker 无响应，监听已停止。");
         }
     }
 
+    /// <summary>
+    /// The worker's own exit code. The handle answers with the code the system
+    /// recorded even after the pipe closed, which is what tells a fault below
+    /// Python (0xC0000005 and the like) from a stop; the Process object can hand
+    /// back 1 for such a process instead. See <see cref="WorkerDiagnostics.Native"/>.
+    /// </summary>
+    private string ExitCode()
+    {
+        if (process is not { } child)
+            return "exit=never-started";
+        if (WorkerDiagnostics.Native(child) is { } code)
+            return code;
+        // A primary call can wait for the process to be torn down: never on the
+        // thread that answers the user.
+        using var cts = new CancellationTokenSource();
+        var native = Task.Run(() => Plain(child), cts.Token);
+        if (!native.Wait(TimeSpan.FromSeconds(2)))
+            return "exit=unknown(still-running)";
+        return native.Result is { } value ? $"exit={value}" : "exit=unknown(never-started)";
+    }
+
+    private static int? Plain(Process child)
+    {
+        try
+        {
+            return child.HasExited ? child.ExitCode : null;
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
     private async Task SendAsync<T>(T payload, CancellationToken token)
     {
         var frame = JsonSerializer.Serialize(payload);
@@ -393,15 +551,25 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
             {
                 var line = await process!.StandardOutput.ReadLineAsync(token);
                 if (line == null)
+                {
+                    // Read before the diagnostics are told: it is this moment, not
+                    // the end of the cleanup, that says whether the Worker crashed.
+                    var exit = ExitCode();
+                    ObserveDeath(!attached ? $"start:{string.Join('|', expected)}" : $"stdout-closed:{string.Join('|', expected)}", exit);
                     throw new BridgeException("消息 Worker 已退出。");
+                }
                 if (line.Length > 512_000)
-                    throw Protocol();
+                    throw Protocol($"oversized line={line.Length} expected={string.Join('|', expected)}");
                 var packet = JsonSerializer.Deserialize<JsonElement>(line);
                 if (packet.GetProperty("session").GetGuid() != stamp.Id ||
                     packet.GetProperty("generation").GetInt64() != stamp.Generation)
                     continue;
                 var kind = Required(packet, "type");
                 if (kind == "error")
+                {
+                    // The Worker already printed its traceback; the code says which
+                    // branch of main.py raised it.
+                    diagnostics?.Warn($"error-packet code={Required(packet, "code")} expected={string.Join('|', expected)}");
                     throw new BridgeException(Required(packet, "code") switch
                     {
                         "identity" => "Worker 无法确认目标账号或会话。",
@@ -410,14 +578,15 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
                         "unsupported_version" => "不支持此版本。请确认微信 Windows 版在支持范围内（4.1.11 至 4.2.1.53）。",
                         _ => "消息数据库查询失败。"
                     });
+                }
                 if (!expected.Contains(kind))
-                    throw Protocol();
+                    throw Protocol($"unexpected kind={kind} expected={string.Join('|', expected)}");
                 return packet;
             }
         }
         catch (Exception error) when (error is JsonException or FormatException or KeyNotFoundException or InvalidOperationException or DecoderFallbackException)
         {
-            throw Protocol();
+            throw Protocol($"malformed {error.GetType().Name} expected={string.Join('|', expected)}");
         }
     }
 
@@ -443,6 +612,13 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
 
     private static string Required(JsonElement data, string property) => data.GetProperty(property).GetString() ?? throw Protocol();
     private static BridgeException Protocol() => new("Python Worker 输出了无效的协议数据。");
+    private BridgeException Protocol(string detail)
+    {
+        protocolRejects++;
+        diagnostics?.Warn($"protocol-rejected {detail} count={protocolRejects}");
+        return new("Python Worker 输出了无效的协议数据。");
+    }
+
     private static CancellationTokenSource Deadline(CancellationToken token, TimeSpan delay)
     {
         var source = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -461,6 +637,7 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
         watcher = null;
         try
         {
+            var forced = "none";
             if (process is { } child && !child.HasExited)
             {
                 try
@@ -475,26 +652,50 @@ public sealed class PythonFixtureSource(WatchOptions options, string python, str
                         await child.WaitForExitAsync(grace.Token);
                     }
                 }
-                catch (Exception error) when (error is OperationCanceledException or IOException or InvalidOperationException) { }
+                catch (Exception error) when (error is OperationCanceledException or IOException or InvalidOperationException)
+                {
+                    forced = error is OperationCanceledException ? "grace-timeout" : error.GetType().Name;
+                }
                 finally
                 {
-                    if (attached)
-                        job?.Dispose();
-                    else if (!child.HasExited)
-                        child.Kill(entireProcessTree: true);
+                    // The Worker may have ended on its own between the check and here.
+                    try
+                    {
+                        if (!child.HasExited)
+                        {
+                            forced = forced == "none" ? "stop-only" : forced;
+                            child.Kill(entireProcessTree: true);
+                        }
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        forced = forced == "none" ? "kill-race" : forced;
+                    }
                 }
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));
             }
+            else if (diagnostics is { IsOver: false } gone)
+            {
+                gone.ObserveDeath("dispose");
+                forced = "already-exited";
+            }
+            // Ending the worker (its exit line) comes before the stderr drain is
+            // waited for, so the traceback that explains a death is on disk.
+            if (diagnostics is { } ended)
+                await ended.EndAsync(forced, forced != "none");
         }
         finally
         {
-            job?.Dispose();
-            process?.Dispose();
             if (stderrDrain != null)
             {
                 try { await stderrDrain.WaitAsync(TimeSpan.FromSeconds(1)); }
-                catch (Exception error) when (error is IOException or ObjectDisposedException or TimeoutException) { }
+                catch (Exception error) when (error is IOException or ObjectDisposedException or TimeoutException)
+                {
+                    WorkerLog.Write($"drain timeout {error.GetType().Name}");
+                }
             }
+            diagnostics?.Dispose();
+            process?.Dispose();
             cache?.Dispose();
         }
     }

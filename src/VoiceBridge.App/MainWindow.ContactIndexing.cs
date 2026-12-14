@@ -102,7 +102,11 @@ public partial class MainWindow
             await Dispatcher.InvokeAsync(() => RestoreMissingAvatars(account));
         }
         catch (OperationCanceledException) { }
-        catch (Exception) { /* Optional acceleration: the normal search path still reports actual errors. */ }
+        catch (Exception error)
+        {
+            // Optional acceleration: the normal search path still reports actual errors.
+            WorkerLog.Write($"contact-index build-skipped {error.GetType().Name}");
+        }
         finally
         {
             try { await CloseDirectoryAsync(); }

@@ -15,6 +15,7 @@ from contact_index import ContactIndex
 from emoji_names import EMOJI_NAMES_ZH
 from kaomoji_names import KAOMOJI_MARKERS, KAOMOJI_NAMES
 from sqlcipher3 import dbapi2 as sql
+import worker_log
 import zstandard
 
 SHARD = re.compile(r"message_\d{1,3}\.db")
@@ -241,7 +242,24 @@ def configure(rules=None, lexicon=None):
 
 
 class SnapshotBusy(Exception):
-    pass
+    """The source database changed on every read attempt, so no consistent copy exists yet.
+
+    It is transient: WeChat is writing (a call, a large sync, a backup). The
+    counters say how the copy was attempted, which is what a later report needs.
+    """
+
+    def __init__(self, attempts=0, shards=0, changed=0, error=None):
+        super().__init__("snapshot busy")
+        self.attempts = attempts
+        self.shards = shards
+        self.changed = changed
+        self.error = error
+
+    def __str__(self):
+        text = "snapshot busy attempts=%d shards=%d changed=%d" % (self.attempts, self.shards, self.changed)
+        if self.error is not None:
+            text += " last=%s" % type(self.error).__name__
+        return text
 
 
 DECOMPRESSOR = zstandard.ZstdDecompressor()
@@ -679,6 +697,11 @@ def read_wal(path):
             data = stream.read(MAX_WAL_BYTES + 1)
     except FileNotFoundError:
         return b""
+    except OSError as error:
+        # A share violation while WeChat rewrites the file is transient; say so
+        # instead of failing with a bare "Access is denied".
+        worker_log.line("wal read-failed %s" % worker_log.describe(error))
+        raise
     if len(data) > MAX_WAL_BYTES:
         raise ValueError("WAL too large")
     return data
@@ -694,6 +717,11 @@ class EncryptedSnapshot:
         self.identity = original.stat().st_ino
         self.base_stamp = None
         self.wal_hash = None
+        # Counters for the diagnostics: how often a copy was made, how often the
+        # source changed under us and how often the last attempt gave up.
+        self.copies = 0
+        self.changes = 0
+        self.busy = 0
 
     def refresh(self):
         for _ in range(3):
@@ -710,8 +738,10 @@ class EncryptedSnapshot:
             main_next = self.copy.with_suffix(".sqlite.next")
             copy_base = self.base_stamp != base_stamp
             if copy_base:
+                self.copies += 1
                 shutil.copyfile(self.original, main_next)
             if before != main_stamp(self.original) or wal != read_wal(self.wal):
+                self.changes += 1
                 continue
             if copy_base:
                 main_next.replace(self.copy)
@@ -724,7 +754,8 @@ class EncryptedSnapshot:
                 self.copy_wal.unlink(missing_ok=True)
             self.base_stamp, self.wal_hash = base_stamp, wal_hash
             return
-        raise SnapshotBusy()
+        self.busy += 1
+        raise SnapshotBusy(attempts=3, shards=1, changed=self.changes)
 
     def connect(self):
         self.refresh()
@@ -737,7 +768,11 @@ class EncryptedSnapshot:
             conn.execute("PRAGMA trusted_schema=OFF")
             conn.execute("PRAGMA temp_store=MEMORY")
             return conn
-        except BaseException:
+        except BaseException as error:
+            # A connection that failed to open is closed here; the caller's
+            # closing() would otherwise close it a second time.
+            if not isinstance(error, SnapshotBusy):
+                worker_log.exception("snapshot connect", error)
             conn.close()
             raise
 
@@ -773,12 +808,26 @@ class WeChatStore:
         targets += [(name, str(self.message_dir / name), 0) for name in self.shards]
         key_reader._db_files = targets
         keys, seen = {}, set()
+        started = time.monotonic()
         for pid in pids:
-            keys.update(key_reader._keys_from_candidates(key_reader._collect_key_candidates(pid, seen)))
+            # Counts only: how many databases were still unauthenticated and how
+            # many this process answered. Never the key itself.
+            remaining = len(key_reader._db_files)
+            try:
+                found = key_reader._keys_from_candidates(key_reader._collect_key_candidates(pid, seen))
+            except Exception as error:
+                worker_log.exception("key-scan pid=%d remaining=%d" % (pid, remaining), error)
+                raise
+            keys.update(found)
+            worker_log.line("key-scan pid=%d remaining=%d found=%d total=%d" % (
+                pid, remaining, len(found), len(keys)))
             key_reader._db_files = [entry for entry in key_reader._db_files if entry[0] not in keys]
             if not key_reader._db_files:
                 break
+        worker_log.line("key-scan done shards=%d keys=%d ms=%d" % (
+            len(self.shards), len(keys), (time.monotonic() - started) * 1000))
         if self.contact_path.name not in keys or set(keys) != {name for name, _, _ in targets}:
+            worker_log.line("key-scan incomplete expected=%d found=%d" % (len(targets), len(keys)))
             raise IdentityChanged()
         self.contact = EncryptedSnapshot(self.contact_path, cache, keys[self.contact_path.name])
         self.snapshots = {name: EncryptedSnapshot(self.message_dir / name, cache, keys[name])
@@ -791,12 +840,22 @@ class WeChatStore:
         self.outstanding = None
         self.reply_cursor = {}
         self.replies = {}
+        # The browsing index is built on the first search; the attributes exist
+        # from the start so a failed build cannot leave them undefined.
+        self._contact_index = None
+        self._contact_index_stamp = None
+        self._contact_checked = 0.0
+        self._contact_file_stamp = None
         if peer is not None:
             self.open_conversation(peer)
 
     def list_shards(self):
-        return sorted(path.name for path in self.message_dir.iterdir()
-                      if path.is_file() and SHARD.fullmatch(path.name))
+        try:
+            return sorted(path.name for path in self.message_dir.iterdir()
+                          if path.is_file() and SHARD.fullmatch(path.name))
+        except OSError as error:
+            worker_log.exception("list-shards", error)
+            raise
 
     def has_table(self, conn, table):
         return conn.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
@@ -828,6 +887,8 @@ class WeChatStore:
                         baseline[(peer, name)] = conn.execute(
                             f'SELECT COALESCE(MAX(local_id), 0) FROM "{table}"').fetchone()[0]
         if any(not any(conversation == peer for conversation, _ in baseline) for peer in peers):
+            worker_log.line("baseline incomplete conversations=%d shards=%d bound=%d" % (
+                len(peers), len(self.snapshots), len(baseline)))
             raise IdentityChanged()
         self.peers = tuple(peers)
         self.peer = peers[0]
@@ -871,7 +932,13 @@ class WeChatStore:
             modified = '"' + modified_column + '"' if modified_column else '0'
             rows = conn.execute(f"SELECT username, nick_name, remark, alias, {avatar}, {modified} FROM contact "
                                 "WHERE username <> '' AND username NOT LIKE '%@chatroom' AND username <> 'filehelper'").fetchall()
-        self._contact_index = ContactIndex(rows)
+        try:
+            built = ContactIndex(rows)
+        except Exception as error:
+            # The rows themselves are never logged: only how many there were.
+            worker_log.exception("contact-index rows=%d" % len(rows), error)
+            raise
+        self._contact_index = built
         self._contact_index_stamp, self._contact_checked = stamp, now
         self._contact_file_stamp = file_stamp
         return self._contact_index.search(keyword, limit)
@@ -889,7 +956,12 @@ class WeChatStore:
             placeholders = ','.join('?' for _ in peers)
             rows = conn.execute(f'SELECT username, nick_name, remark, alias, {projection}, 0 FROM contact '
                                 f'WHERE username IN ({placeholders})', tuple(peers)).fetchall()
-        return ContactIndex(rows).search('', len(peers))
+        try:
+            return ContactIndex(rows).search('', len(peers))
+        except Exception as error:
+            # Optional display metadata: report and continue with contact ids only.
+            worker_log.exception("portrait-index rows=%d" % len(rows), error)
+            raise
 
     def last_incoming_text(self, peer):
         """Return the newest incoming readable message of a conversation."""
@@ -908,7 +980,13 @@ class WeChatStore:
                     ORDER BY msg.sort_seq DESC LIMIT 20
                 """, (peer,)).fetchall()
             for sequence, body, local_type in rows:
-                text = extract_text(body, local_type)
+                try:
+                    text = extract_text(body, local_type)
+                except Exception as error:
+                    # One unreadable row (a truncated zstd frame, an odd payload)
+                    # must not hide the whole preview.
+                    worker_log.exception("preview-decode type=%s" % local_type, error)
+                    continue
                 if text and (newest is None or sequence > newest[0]):
                     newest = (sequence, text)
         return newest[1] if newest else ""
@@ -956,8 +1034,15 @@ class WeChatStore:
             _, peer, name, local_id, index, position = heapq.heappop(heads)
             records = streams[index][2]
             _, sequence, body, local_type = records[position]
-            parts, announcement = speech_parts(body, local_type)
-            text = render_speech(parts, announcement)
+            try:
+                parts, announcement = speech_parts(body, local_type)
+                text = render_speech(parts, announcement)
+            except Exception as error:
+                # A single unreadable row is reported and skipped; the cursor still
+                # advances so the listener cannot get stuck on it.
+                worker_log.exception("decode type=%s" % local_type, error)
+                parts, announcement, text = [], False, ""
+
             row = dict(key=f"{peer}:{name}:{local_id}", account=self.account, conversation=peer,
                        direction="incoming", isText=bool(text), sequence=sequence or 0,
                        text=text[:TEXT_LIMIT], fixtureDetectionMs=None)

@@ -32,6 +32,7 @@ public sealed class ContactSearchCache
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
+        catch (ArgumentException) { return null; }
     }
 
     /// <summary>Find one saved contact by its stable conversation id, without the 60-result search cap.</summary>
@@ -65,7 +66,7 @@ public sealed class ContactSearchCache
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or ArgumentException or NullReferenceException or IndexOutOfRangeException)
-        { current = null; return false; }
+        { current = null; WorkerLog.Write($"contact-index load-skipped {error.GetType().Name}"); return false; }
     }
 
     public bool TrySearch(WeChatSession session, string query, out IReadOnlyList<ContactEntry> results)
@@ -96,7 +97,7 @@ public sealed class ContactSearchCache
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or ArgumentException or NullReferenceException or IndexOutOfRangeException)
-        { current = null; return false; }
+        { current = null; WorkerLog.Write($"contact-index search-skipped {error.GetType().Name}"); return false; }
     }
 
     public void Save(WeChatSession session, string fingerprint, Row[] rows)
@@ -123,7 +124,7 @@ public sealed class ContactSearchCache
             File.Move(temporary, path, true);
             current = snapshot;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException) { WorkerLog.Write($"contact-index save-skipped {error.GetType().Name}"); }
         finally { if (temporary != null && File.Exists(temporary)) { try { File.Delete(temporary); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } } }
     }
 

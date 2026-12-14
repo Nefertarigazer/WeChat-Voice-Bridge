@@ -6,7 +6,7 @@ start = json.loads(sys.stdin.readline())
 stamp = {key: start[key] for key in ("session", "generation")}
 target = {key: start[key] for key in ("account", "conversation")}
 pending = False
-reading = start["rules"][0]["say"]
+reading = (start.get("rules") or [{}])[0].get("say")
 
 
 def send(kind, **fields):
@@ -37,7 +37,7 @@ for line in sys.stdin:
     elif kind == "ack":
         send("ack")
     elif kind == "readings":
-        reading = packet["rules"][0]["say"]
+        reading = (packet.get("rules") or [{}])[0].get("say")
         send("readings")
     elif kind == "speak":
         send("spoken", text=reading)

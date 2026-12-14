@@ -15,6 +15,13 @@ public sealed class SessionController : IAsyncDisposable
     public BridgeStatus Status { get { lock (gate) return status; } }
     public SessionStamp? ActiveStamp { get { lock (gate) return current?.Stamp; } }
 
+    /// <summary>
+    /// Receives one line for the diagnostics file when a session ends on an
+    /// unexpected exception. The line carries the exception type and the frame
+    /// that raised it, never a message body.
+    /// </summary>
+    public Action<string>? Diagnose { get; set; }
+
     // Notifications run under the state gate. Subscribers should post, never wait on a dispatcher.
     public event Action<BridgeStatus>? Changed;
     public event Action<ProcessingEvent>? Processed;
@@ -168,27 +175,51 @@ public sealed class SessionController : IAsyncDisposable
                 Set(BridgeState.Running, 0, "等待新消息", null);
             }
             producer = source.RunAsync(message => Admit(session, message), session.Token);
-            await await Task.WhenAny(producer, consumer);
+            var first = await Task.WhenAny(producer, consumer);
+            await first;
             if (!session.Token.IsCancellationRequested)
                 error = "消息读取或语音处理提前退出。";
         }
         catch (OperationCanceledException) when (session.Token.IsCancellationRequested) { }
         catch (BridgeException exception) { if (!session.Token.IsCancellationRequested) error = exception.Message; }
-        catch (Exception) { if (!session.Token.IsCancellationRequested) error = "会话遇到异常，已停止。"; }
+        catch (Exception exception)
+        {
+            if (!session.Token.IsCancellationRequested)
+            {
+                error = "会话遇到异常，已停止。";
+                Diagnose?.Invoke(Describe(exception));
+            }
+        }
         finally
         {
             lock (gate) BeginStop(session);
+            // A failure raised by the run itself was already turned into the
+            // sentence the window shows. Awaiting it here again must not take the
+            // end of the session with it: an expected exception would pass the
+            // filter below and leave the session in Stopping for good.
             try { await producer; }
-            catch (Exception) { /* The initiating failure is handled above. */ }
+            catch (Exception exception) when (!IsExpected(exception)) { Diagnose?.Invoke(Describe(exception, "producer")); }
+            catch (Exception) { }
             if (source != null)
             {
                 try { await source.DisposeAsync(); }
-                catch (Exception) { error ??= "消息 Worker 或临时文件清理失败。"; }
+                catch (Exception exception) when (!IsExpected(exception))
+                {
+                    error ??= "消息 Worker 或临时文件清理失败。";
+                    Diagnose?.Invoke(Describe(exception, "cleanup"));
+                }
             }
             try { await consumer; }
-            catch (Exception) { /* The initiating failure is handled above. */ }
+            catch (Exception exception) when (!IsExpected(exception))
+            {
+                Diagnose?.Invoke(Describe(exception, "consumer"));
+            }
             try { await Task.WhenAll(session.Cancellation, session.AudioStop); }
-            catch (Exception) { error ??= "会话取消回调失败。"; }
+            catch (Exception exception) when (!IsExpected(exception))
+            {
+                error ??= "会话取消回调失败。";
+                Diagnose?.Invoke(Describe(exception, "cancel"));
+            }
             lock (gate)
             {
                 session.Stop.Dispose();
@@ -198,6 +229,15 @@ public sealed class SessionController : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>
+    /// A failure the session reports in the window already (the worker's own
+    /// error packet, a stop the user asked for) is not an unexpected exception:
+    /// the diagnostics file has the worker's side of it and nothing is blamed on
+    /// the host.
+    /// </summary>
+    private static bool IsExpected(Exception exception) =>
+        exception is OperationCanceledException or BridgeException;
 
     private void BeginStop(Session session)
     {
@@ -453,6 +493,28 @@ public sealed class SessionController : IAsyncDisposable
 
     private bool IsRunning(Session session) =>
         status.State == BridgeState.Running && current == session && generation == session.Stamp.Generation;
+
+    /// <summary>
+    /// One diagnostics line for an exception that ended or interrupted a session:
+    /// where it was caught, its type, and the deepest frame in our own code. The
+    /// exception message is left out because it can quote chat text.
+    /// </summary>
+    internal static string Describe(Exception exception, string stage = "session")
+    {
+        var origin = "";
+        try
+        {
+            var frames = new System.Diagnostics.StackTrace(exception, fNeedFileInfo: false).GetFrames();
+            var frame = frames?.FirstOrDefault(item => item.GetMethod()?.DeclaringType?.Assembly == typeof(SessionController).Assembly);
+            if (frame?.GetMethod() is { } method)
+                origin = $" at {method.DeclaringType?.Name}.{method.Name}";
+        }
+        catch (Exception)
+        {
+            // A stack trace is a convenience, never a reason to lose the line.
+        }
+        return $"session-exception stage={stage} type={exception.GetType().FullName}{origin}";
+    }
 
     private void Record(Session session, ProcessingEvent result)
     {

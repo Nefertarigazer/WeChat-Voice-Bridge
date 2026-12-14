@@ -1,14 +1,29 @@
 """Ephemeral index of contact display metadata, never message bodies or an on-disk export."""
+import worker_log
+
+
 class ContactIndex:
     def __init__(self, rows):
         self.entries = []
         self.postings = {}
-        for username, nick, remark, alias, avatar, modified in rows:
-            if not username:
+        skipped = 0
+        for row in rows:
+            try:
+                username, nick, remark, alias, avatar, modified = row
+            except (TypeError, ValueError) as error:
+                # A schema variant can project fewer columns; one malformed row
+                # must not cost the user the whole contact list.
+                skipped += 1
+                if skipped == 1:
+                    worker_log.exception("contact-index row columns=%s" % (
+                        len(row) if hasattr(row, '__len__') else '?'), error)
                 continue
-            fields = tuple(str(value or '').casefold() for value in (username, nick, remark, alias))
-            entry = {'id': username, 'name': (remark or nick or alias or username).strip() or username,
-                     'wechat': (alias or username).strip() or username}
+            if not isinstance(username, str) or not username:
+                continue
+            fields = tuple(_text(value).casefold() for value in (username, nick, remark, alias))
+            entry = {'id': username,
+                     'name': _text(remark or nick or alias or username).strip() or username,
+                     'wechat': _text(alias or username).strip() or username}
             if isinstance(avatar, str) and len(avatar) <= 4096 and avatar.startswith(('https://', 'http://')):
                 entry['avatarUrl'] = avatar
             timestamp = modified if isinstance(modified, (int, float)) else 0
@@ -20,6 +35,8 @@ class ContactIndex:
                 grams.update(field[i:i+2] for i in range(len(field)-1))
             for gram in grams:
                 self.postings.setdefault(gram, set()).add(index)
+        if skipped:
+            worker_log.line("contact-index skipped-rows=%d rows=%d" % (skipped, len(rows)))
 
     def search(self, query, limit=60):
         query = (query or '').strip().casefold()
@@ -40,3 +57,17 @@ class ContactIndex:
             found.append((rank, -modified, entry['name'].casefold(), entry['id'], entry))
         found.sort(key=lambda item: item[:4])
         return [item[4] for item in found[:limit]]
+
+
+def _text(value):
+    """One display value as searchable text: never a dict, never None."""
+    if isinstance(value, str):
+        return value
+    if value is None:
+        return ''
+    if isinstance(value, bytes):
+        return value.decode('utf-8', 'ignore')
+    if isinstance(value, (int, float)):
+        return str(value)
+    # A structured value has no name to search; its type names it without content.
+    return worker_log.type_name(value)
