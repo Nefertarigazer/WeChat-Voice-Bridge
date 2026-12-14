@@ -1,8 +1,25 @@
-# 微信语音桥 · 当前交接（2026-12-13，线上 v1.10.1，微信 4.2.1.53 适配已发版）
+# 微信语音桥 · 当前交接（2026-12-14，线上 v1.10.2，Worker 崩溃诊断已发版）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
+
+## 1.10.2 · 发版回执（2026-12-14，已上线，公网终验与 GitHub Release 通过）
+
+- 发布提交 **`d1f46a35dea3af8a03e35f9a9333096fbd858d8b`**（`master`，本地 = 远端）；附注标签 **`v1.10.2`**（对象 `9d1368ac5e0ef8b7fa9c9abed61ee103c459e216`）指向该提交；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.2)（id `481668768`，非草稿、非预发布，两个资产均 `uploaded`）。诊断与修复提交为 `ec64300`。
+- 产物（PC = 服务端拼装 = 公网全量下载，三方一致）：
+  - ZIP `WeChat-Voice-Bridge-V1.10.2-win-x64.zip`：**92,436,321** 字节 / `cd0c5155289ccaa2feaf89d54889b7c33eba9bb7eb1539b77f5a62c481543cbd`
+  - Setup `WeChat-Voice-Bridge-V1.10.2-Setup.exe`：**67,268,367** 字节 / `abab8529c239c43a9ebb162e1dc184063c7d1d8c2b25db093ff7368d4cab25e7`（包内 exe `1.10.2+ec64300…`）
+- 上传与落盘：16 路分块共 32 块（`ALLDONE`），服务端重组哈希一致；装入 `/var/www/aoliao/voice-bridge/`（`ubuntu:ubuntu` 644）；1.10.0 与 1.10.1 四文件保留未删；分块与重组临时目录已清理。
+- 清单：`https://iceland.de5.net/voice-bridge/latest.json`，**785** 字节，SHA-256 `1a1c9064783b103120f3de954cdc6302c0125b168514637bf51e9236e5e708d5`，**严格六字段**（`version,publishedAt,url,sha256,size,notes`），`publishedAt=2026-12-14T13:40:00Z`，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.1`（676 字节 / `4bc9856e…c00a`）。
+- 首页：`https://iceland.de5.net/` 36,971 字节 / `daec3a22d00979c99494a5f60a59356289307639b1ef655c6a1e98059a65b467`，3 条链接全指 `V1.10.2`，`V1.10.1` 残留 0 处；备份 `index.html.bak-1101`（`caddy:caddy` 644）。
+- 公网终验：清单 200 / 1.10.2 / 六字段（整字节哈希与服务端一致）；ZIP 全量下载 92,436,321 字节哈希一致；Setup HEAD 200 且长度一致；首页 200 且链接全指 1.10.2。证据汇总在根目录 `release-1.10.2-report.md`。
+- 回滚：`latest.json.bak-1.10.1` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1101` → `index.html`（`caddy:caddy` 644）；1.10.1 的两包仍在同目录，回滚后链接立即可用。
+- 本轮诊断到的五处根因（已修）：`ContactIndex` 对 `set` 求哈希、`SnapshotBusy` 直接终止启动、`None` 上取 `rules[0]`、`ObserveDeath` 被 `IsOver` 拦住使死因丢失、`SuperviseAsync` 的 `finally` 把预期异常重抛导致会话卡 Stopping。
+- 推送坑（重要）：**本仓库不要用 DeepAI 自带 git 推送**，其 `credential.helper=helper-selector` 会弹 `git-credential-helper-selector.exe` 无限等待；改用 `C:\Program Files\Git\cmd\git.exe`（GCM 已有凭据）几秒完成。
+- 未验证：4.2.1.53 上完整「听→识别→合成→播报」端到端、完整 WPF 手点、全新机器 Setup 安装/卸载；真实崩溃复现（本轮以探针验证诊断链路）；`MASTER_CFG_PROFILES` 在 4.2.1.53 仍不可用（已知限制）。
+
+---
 
 ## 1.10.1 · 发版回执（2026-12-13，已上线，公网复核与 GitHub Release 通过）
 

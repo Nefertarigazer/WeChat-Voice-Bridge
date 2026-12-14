@@ -4,6 +4,27 @@
 
 ---
 
+## 1.10.2 · 崩溃诊断与发版上线：Worker 死因入日志 → 出包上传 → 清单切换 → 推送与 Release → 公网终验（2026-12-14）
+
+- 用户指令原文「Worker 经常无规律、不可复现地崩溃……根据现有的日志，看看能不能把漏洞解决一下，然后将日志弄得更丰富一些，如果下次未来还会出现崩溃的话，可以通过日志定位到问题所在。仔细验证，验证通过后直接推新就可以。」本轮由 DeepAI 在本机（Legion）执行诊断、修复、验证与完整发版链路。简历版目录未打开、未改动；`docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态，未纳入任何提交（全部路径限定提交）。
+- 根因（日志定位到的五处，均已修）：① `ContactIndex` 对 `set` 求哈希 `TypeError: unhashable type: 'set'`（`contact_index.py:22`）；② `SnapshotBusy` 直接终止启动（`wechat_adapter.py:727`，改为重试）；③ `None` 上取 `rules[0]`；④ `ObserveDeath` 的守卫用 `IsOver`，而 `IsOver` 在进程已退出时为真，恰好把「死因」这一行整行拦住——这是 `died #` 行从不出现的原因；⑤ `SessionController.SuperviseAsync` 的 `finally` 里 `await producer` 的 `catch ... when (!IsExpected)` 对预期异常过滤为 false 而重抛，导致其后的 `Set(BridgeState.Error/Idle)` 永不执行，会话卡在 Stopping。
+- 崩溃现场（新增）：`CrashOnFault.cs`（故障码命名、未处理异常过滤器、线程命名）、`WorkerDiagnostics.cs`（`#W`/`#B` 标签，`spawn`/`beat`/`died`/`end`/`warn` 行，阶段、真实退出码、uptime）、`WorkerPin.cs`（Job 对象 `KILL_ON_JOB_CLOSE`，宿主退出不留孤儿）、`DiagnosticLog.cs`（逐行追加、每次启动轮转 `.1–.3`、不裁剪应用日志，`Previous` 恒指向最新被切走的 `.1`）；`WorkerJob.cs` 删除，职责并入上述两者。退出码改走 `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)+GetExitCodeProcess`（实测 Windows 故障码退出后 `Process.ExitCode` 报 1，句柄给出真实值）。`WorkerLog.DrainAsync` 增加可选 `echo` 回调，供测试在写入日志的同时拿到全文。
+- Python 侧（只加诊断，未动提取参数）：新增 `worker/worker_log.py`（`excepthook`/`threading.excepthook` 结构化上报、`phase()` 装入 45s 看门狗 `WVB_WORKER_WATCHDOG` 写全线程栈）；`main.py` 各阶段 `phase()`、`with_snapshot_retry`/`with_busy_retry`；`wechat_adapter.py` 忙等重试与统计；`audited_wechat_keys.py` 仅新增 `scan pid=… needles=… blobs=… rejected=… read-failed=… ms=…`、`verify unreadable=`、`open-process-failed winerror`、`snapshot-failed` 等诊断行。**提交前逐项核对：`masks`、`params`、偏移、`_pbkdf2`（sha512 / iters）、`hmac_mod` 一处未改。**
+- 诊断日志现有内容：`spawn`（python/host/bits/os）、`beat`（心跳）、`phase=<stage>`、`died`（exit/during/uptime）、`end`（reason/exit/uptime/forced/died）、`drained`、`warn`、`error-packet code=`、`protocol-rejected … count=`、`timeout command=… budget=… count=`、`database-busy count=`、`scan`/`verify` 统计行。
+- 测试：新增 `CrashOnFaultTests`（10 项，覆盖 segv/abort/crash/thread/thread-exception 等探针的真实退出码、阶段与看门狗）、`WorkerDiagnosticsTests`、`tests/python/test_worker_log.py`、`crash_worker.py`；`tests/VoiceBridge.Tests/xunit.runner.json` 关闭并行（全局单例 `WorkerLog`，并行会互相污染日志断言）。**测试基础设施修复**：`TestSupport` 抽出 `UseTestFolder()`，`CrashOnFaultTests.Launch` 也显式调用——此前该类不触发重定向，探针 stderr 被写进用户自己的 `%LOCALAPPDATA%\WeChatVoiceBridge\worker.log`，既污染用户日志又读不到断言目标。
+- 门禁：`scripts\Test.ps1` Release 构建 **0 警告 / 0 错误**，.NET **403/403 PASS**，Python **66 项（含 43 项既有 SQLCipher 跳过）PASS**；`scripts\Verify-Source.ps1` **PASS**；`tests\wx-multi\test_audited_wechat_keys.py` → `ALL SELF-CHECKS PASSED (59 checks)`。版本号改为 1.10.2 后再次全量复跑，同样 0/0 + 403/403 + 66 PASS。
+- 提交：`ec64300`（诊断与修复，34 个文件，含 3,140 增 / 272 删）、`d1f46a3`（发版：`Directory.Build.props` 1.10.1→1.10.2、`ReleaseHistory` 新增 1.10.2 条目、README 徽章与两条直链）。出包：`scripts\Publish.ps1 -ZipPath …` + `scripts\Build-Installer.ps1`，`Assert-CleanPayload` **PASS**（2,019 文件）。ZIP **92,436,321** 字节 / `cd0c5155289ccaa2feaf89d54889b7c33eba9bb7eb1539b77f5a62c481543cbd`；Setup **67,268,367** 字节 / `abab8529c239c43a9ebb162e1dc184063c7d1d8c2b25db093ff7368d4cab25e7`，包内 `WeChatVoiceBridge.exe` ProductVersion `1.10.2+ec64300…`（打包时发布提交尚未创建，符合惯例）。
+- 上传与落盘：16 路分块共 32 块（2 轮补齐，`ALLDONE`），服务端拼装后 SHA-256 与大小和 PC 逐字节一致；`sudo install -o ubuntu -g ubuntu -m 644` 装入 `/var/www/aoliao/voice-bridge/`，1.10.0 与 1.10.1 四文件保留未删；分块、重组目录与临时 notes 文件已清理（`vb-stage` 456M，均为历史暂存）。
+- 清单切换（**最后一步**）：备份 `latest.json.bak-1.10.1`（676 字节 / `4bc9856e90b9388cd4006f6ed733460dda7f0775b4f862c379323b5144cbc00a`，与 1.10.1 发版记录一致）；新 `latest.json` **785** 字节 / `1a1c9064783b103120f3de954cdc6302c0125b168514637bf51e9236e5e708d5`，**严格六字段**（顺序 `version,publishedAt,url,sha256,size,notes`），`version=1.10.2`、`publishedAt=2026-12-14T13:40:00Z`、`size=92436321`、notes 206 字，**未加 `wechatSupport`**。公网 GET 200 且整字节哈希与服务端一致（785 字节）。
+- 首页切换：备份 `index.html.bak-1101`（36,971 字节 / `ab8059d0…e92`），4 处 `1.10.1` 改成 `1.10.2`，`sudo install -o caddy -g caddy -m 644` 落位；新文件 36,971 字节 / `daec3a22d00979c99494a5f60a59356289307639b1ef655c6a1e98059a65b467`，`V1.10.1` 残留 0 处。
+- 公网终验（不止 HEAD）：清单 200 / 1.10.2 / 六字段；ZIP 全量下载 **92,436,321** 字节、SHA-256 一致；Setup HEAD 200 且长度 67,268,367 一致；首页 200，3 条链接全指 `V1.10.2`，`V1.10.1` 残留 0 处。
+- GitHub：`master` 推到 **`d1f46a3`**（`ls-remote` 复核本地=远端）；附注标签 `v1.10.2`（对象 `9d1368ac5e0ef8b7fa9c9abed61ee103c459e216`）指向该提交。GitHub Release `481668768`「微信语音桥 1.10.2」非草稿、非预发布，两个资产均 `uploaded` 且大小与本地一致；正文含更新内容、下载链接、运行环境与两份校验值（1,204 字符，中文完整）。
+- 过程坑（供后续复用）：**`git push` 卡死**——DeepAI 自带 git 的 `credential.helper=helper-selector` 会弹出 `git-credential-helper-selector.exe` 无限等待，且代理 `127.0.0.1:7890` 已关时 `git-remote-https` 停在 CloseWait。改用系统 git `C:\Program Files\Git\cmd\git.exe`（GCM 里已有凭据）几秒即过；本仓库**不要用 DeepAI 自带 git 推送**。另：管道的 PowerShell 会按 ANSI 处理中文，含中文的脚本/正文一律先落文件再 `scp`/读文件，远端脚本保持 ASCII-only。
+- 未验证：4.2.1.53 上完整「微信收到语音 → 识别 → 合成 → 播报」端到端听感；完整 WPF 界面手点；全新机器 Setup 安装/卸载；真实崩溃复现（本轮只能以探针程序验证诊断链路）。证据汇总见根目录 `release-1.10.2-report.md`。
+- 结论：**1.10.2 已上线**，公网复核与 GitHub Release 全部通过，本轮无未闭合的校验差异。
+
+---
+
 ## 1.10.1 · 节 5 发版上线：出包 → 上传切换 → 推送与 Release → 公网复核（2026-12-13）
 
 - 用户指令原文「发版 1.10.1 并推送 GitHub」；本轮由 DeepAI `ds1017fastmax` 在本机（Legion）执行完整发版链路。简历版目录未打开、未改动；`docs/TASK-MIMO-TTS.md` 保持任务前 staged 状态，未改动、未纳入任何提交（本轮提交全部用路径限定）。
