@@ -1,8 +1,21 @@
-# 微信语音桥 · 当前交接（2026-12-14，线上 v1.10.2，Worker 崩溃诊断已发版）
+# 微信语音桥 · 当前交接（2026-12-14，线上 v1.10.3，已装本机实测监听 403.5s 无误杀）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
+
+## 1.10.3 · 发版回执（2026-12-14，已上线并装本机实测通过，当前状态）
+
+- **续跑点**：1.10.3 已发版闭环，无半截活，下一项新需求从干净 `master` 起步（已暂存的 `docs/TASK-MIMO-TTS.md` 全程未动、未纳入任何提交）。修复提交 **`675e3b15289b05c1c35b99ad3b972d317d64db9b`**（`worker/worker_log.py`、`worker/main.py`、`worker/contact_index.py` 及两测试文件）；发布提交 **`3edaddefeebc80106378516c3ed7b451444cb911`**（`Directory.Build.props`、`ReleaseHistory.cs`、README 徽章与两条直链）；附注标签 **`v1.10.3`**（对象 `c6bc93a078a65367f86ccbeb2c0bfca39073efd9`）指向发布提交；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.3)（id `482166406`，非草稿、非预发布，资产均 `uploaded`）。逐版流水见 WORKLOG「1.10.3」节与下方「未提交修复」原文节（根因与探针证据保留在那一节）。
+- 一句话根因（已修）：1.10.2 的看门狗是导入时武装的一次性 45 秒计时器、从不重置，监听 Worker 活过 45 秒必被自己在空闲 `receive()` 上杀死（19:26:53 #W2）。已改为按工作阶段重新计时、空闲等宿主时暂停。顺带修掉 `SnapshotBusy` 未绑定全局导致的 `NameError` 掩盖原异常（14:35 #B3），并给联系人索引加了单行降级。#B3 的 `set_iterator` 触发条件当前代码+数据无法复现（见 WORKLOG 同名节，结论只记到「无法复现」为止）。
+- 验证：升版前后各跑一遍全量——`Test.ps1` 构建 0/0、.NET 403/403、Python 70/70、wx-multi 59/59、`Verify-Source` PASS。产物（PC = 服务端拼装 = 公网全量下载，三方一致）：ZIP **92,262,331** 字节 / `3f53076e7487de720e19bf41c300bfc667474114f0910e461a2309f5bc8adbd4`；Setup **67,165,051** 字节 / `892131eff2fcd4987068eeef51ca925d3f2bcbf566345bf5ab864ae74fc10870`（包内 exe `1.10.3+3edadde…911`；16 路分块 32 块 `ALLDONE`，装入 `/var/www/aoliao/voice-bridge/` `ubuntu:ubuntu` 644，1.10.2 两包保留）。
+- 清单与首页：新 `latest.json` **646** 字节 / `475d73ca…4074c7`，**严格六字段**（`version,publishedAt,url,sha256,size,notes`），`publishedAt=2026-12-14T19:17:10Z`，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.2`（785 字节 / `1a1c9064…08d5`）。首页 36,971 字节 / `12872f52…f9c9`，3 条链接全指 `V1.10.3`、`1.10.2` 残留 0 处；备份 `index.html.bak-1102`（`caddy:caddy` 644）。公网终验：清单 200/六字段、ZIP 与 Setup 全量下载哈希一致、首页 200。证据见根目录 `release-1.10.3-report.md`。
+- 回滚：`latest.json.bak-1.10.2` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1102` → `index.html`（`caddy:caddy` 644）；1.10.2 两包仍在同目录。本机运行副本已原地升级覆盖，如需回退本机需重新解压 1.10.2 ZIP（无现成 1.10.2 payload 目录）。
+- 本机实测（已装）：旧宿主 pid 17340 已正常关闭，1.10.3 payload 原地升级到长期运行副本目录 `artifacts\win-x64-v1.5.1`（桌面快捷方式指向该目录，已用 `Install-DesktopShortcut.ps1` 重新落位），新宿主 pid 8012（20:20:13 启动）。20:21:32 点「开始」真实监听（`spawn #W2 … host=1.10.3.0`），心跳 beat 每 30s，**403.5 秒后主动停止 `end … exit=0 died=false`**，全程无 `died`/`exited-unexpectedly`（旧版 45.2s 必死）；启动 browse #B2 与停止后打开选人页搜索均正常；实测后已重新开始监听（#W3，20:30:23）并保持运行。`%LOCALAPPDATA%\WeChatVoiceBridge\settings.json` 内容未丢失（2 联系人/5 音色/1 服务在册，dpapi 未动；本体被应用开始监听时正常回写，11,259→11,258 字节）。
+- 推送坑（重要）：**本仓库不要用 DeepAI 自带 git 推送**，其 `credential.helper=helper-selector` 会弹 `git-credential-helper-selector.exe` 无限等待；改用 `C:\Program Files\Git\cmd\git.exe`（GCM 已有凭据）几秒完成。本轮推送与标签均由系统 git 完成并 `ls-remote` 复核。
+- 未验证：端到端听感（收到语音→识别→合成→播报真人听感）、完整 WPF 手点巡检、全新机器 Setup 安装/卸载（本机走 payload 原地升级，未走 Setup 向导）；`MASTER_CFG_PROFILES` 在 4.2.1.53 仍不可用（已知限制）。
+
+---
 
 ## 1.10.2 · 发版回执（2026-12-14，已上线，公网终验与 GitHub Release 通过）
 

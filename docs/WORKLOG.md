@@ -4,6 +4,36 @@
 
 ---
 
+## 1.10.3 · 看门狗误杀修复发版上线与本机安装实测：监听存活 403.5s（2026-12-14）
+
+- Ao 指令「发 1.10.3 并装上实测」。本轮承接下方「未提交 · Worker 崩溃深挖与修复」一节的看门狗误杀修复（根因与探针证据见该节，不重复），走 1.10.2 的直达发版链路（不走 muse-call 旧通道；简历版未打开、未改动；`docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态，未纳入任何提交，全部路径限定提交并逐项核对文件清单）。
+- 提交：修复提交 **`675e3b15289b05c1c35b99ad3b972d317d64db9b`**（5 文件：`worker/worker_log.py`、`worker/main.py`、`worker/contact_index.py`、`tests/python/test_worker_log.py`、`tests/python/test_contact_index.py`）；发版提交 **`3edaddefeebc80106378516c3ed7b451444cb911`**（3 文件：`Directory.Build.props` 1.10.2→1.10.3、`src/VoiceBridge.App/ReleaseHistory.cs` 新增 1.10.3 条目「监听不再被误杀」、README 徽章与两条下载直链）。两个提交均不含 `docs/TASK-MIMO-TTS.md`（已核对 `git show --stat`）。
+- 验证：升版前后各跑一遍全量，均 PASS——`scripts\Test.ps1` Release 构建 0/0、.NET **403/403**（trx total=403/passed=403/failed=0）、Python **70/70**；`scripts\Verify-Source.ps1` PASS；wx-multi 用内置 Python 跑 **59/59**（`ALL SELF-CHECKS PASSED (59 checks)`）。SDK 为 `%TEMP%\wvb-sdk\sdk-tmp\dotnet.exe`（已核实存在）。
+- 出包：`scripts\Publish.ps1 -OutputDirectory artifacts\win-x64-v1.10.3 -ZipPath artifacts\WeChat-Voice-Bridge-V1.10.3-win-x64.zip` 与 `scripts\Build-Installer.ps1 -PayloadDirectory artifacts\win-x64-v1.10.3`，两道 `Assert-CleanPayload` 均 PASS（Publish 输出 1,994 files）。ZIP **92,262,331** 字节 / `3f53076e7487de720e19bf41c300bfc667474114f0910e461a2309f5bc8adbd4`；Setup **67,165,051** 字节 / `892131eff2fcd4987068eeef51ca925d3f2bcbf566345bf5ab864ae74fc10870`（Python hashlib 流式实算，非 Get-FileHash）；包内 `WeChatVoiceBridge.exe` ProductVersion `1.10.3+3edadde…911`、FileVersion `1.10.3.0`。
+- 上传与落盘：16 路分块共 32 块（母本 `pc-to-a1-chunked-upload.ps1`、专用钥 `keys\a1-vb-upload`，状态 `ALLDONE`），服务端拼装后大小与 SHA-256 与 PC 逐字节一致；`sudo install -o ubuntu -g ubuntu -m 644` 装入 `/var/www/aoliao/voice-bridge/`，1.10.2 两包保留未删；本轮分块已清理。
+- GitHub：只用系统 git `C:\Program Files\Git\cmd\git.exe` 推送 `master` 16b4dee→3edadde 与附注标签 **`v1.10.3`**（对象 `c6bc93a078a65367f86ccbeb2c0bfca39073efd9`），`ls-remote` 复核本地=远端；未用 DeepAI 自带 git（其 `credential.helper=helper-selector` 会卡死，见 1.10.2 回执）。GitHub Release **id `482166406`**「微信语音桥 1.10.3」非草稿、非预发布，经 API 创建（无 gh CLI；令牌经系统 git `-c credential.helper=manager credential fill` 取得，未落盘），ZIP 与 Setup 两资产均 `uploaded` 且大小与本地一致，正文含更新内容、下载链接、运行环境与两份校验值。
+- 清单与首页（最后一步）：备份 `latest.json.bak-1.10.2`（785 字节 / `1a1c9064…08d5`，与 1.10.2 记录一致）与 `index.html.bak-1102`（36,971 字节 / `daec3a22…a467`，`caddy:caddy`）。新 `latest.json` **646** 字节 / `475d73ca33e6fd5aa9ed48dfbe3114d7d9be5ceaebef976853da67aedd7404c7`，**严格六字段**（顺序 `version,publishedAt,url,sha256,size,notes`），`version=1.10.3`、`publishedAt=2026-12-14T19:17:10Z`、`size=92262331`、notes 133 字，**未加 `wechatSupport` 或任何第七字段**。首页 4 处 `1.10.2` 改为 `1.10.3` 后以 `sudo install -o caddy -g caddy -m 644` 落位，新文件 36,971 字节 / `12872f527252e168150dbb2d65fcba98101b0e8c46c50295c945522b5088f9c9`，`V1.10.2` 残留 0 处。
+- 公网终验（不止 HEAD）：清单 GET 200 / 646 字节 / 六字段 / 整字节哈希与服务端一致；ZIP 公网全量下载 92,262,331 字节 SHA-256 一致；Setup 公网全量下载 67,165,051 字节 SHA-256 一致；首页 200 且 3 条链接全指 `V1.10.3`、`1.10.2` 残留 0 处。临时下载已删。
+- 本机安装与实测：关掉旧宿主 pid 17340（`CloseMainWindow` 正常退出），把 1.10.3 payload 用 robocopy /MIR 原地升级到用户长期运行副本目录 `artifacts\win-x64-v1.5.1`（桌面快捷方式本就指向该目录，另用 `scripts\Install-DesktopShortcut.ps1 -InstallDirectory` 该目录重新落位确认）；副本内 exe 复核 ProductVersion `1.10.3+3edadde…`，`worker/main.py` 含 `waiting("receive")`、`worker_log.py` 含 `def waiting`。启动新宿主 pid 8012（20:20:13），关掉 1.10.3 更新说明后点「开始」开启真实监听：`spawn #W2 listen … host=1.10.3.0`（20:21:32），心跳 beat 每 30s 一行，**连续观察 403.5 秒后主动停止，`end #W2 listen reason=none exit=0 uptime=403.6s died=false`**——远超旧版 45 秒误杀线，全程无 `died`、无 `exited-unexpectedly`。停止后打开「添加联系人」选人页实际搜索一次并取消，选人页正常返回、无异常；启动时另有一次 browse #B2（`host=1.10.3.0`，scan/key-scan 正常，`end … exit=0 died=false`）。实测后重新点「开始」恢复监听（#W3，20:30:23 spawn，beat 正常），宿主保持运行中。设置未丢失：`%LOCALAPPDATA%\WeChatVoiceBridge\settings.json` 仍可读出 2 个已选联系人、5 个音色库条目、1 个服务、8 个联系人配置，两个 `.dpapi` 凭据文件 mtime 未变；`settings.json` 本体被应用自身在开始监听时正常回写（11,259→11,258 字节），`release-notes-seen.json` 已记 `1.10.3`（点开更新说明的正常结果）。
+- 未验证：端到端听感（微信收到语音→识别→合成→播报的真人听感）本轮未做，不冒充已验证；完整 WPF 手点巡检、全新机器 Setup 安装/卸载未做（Setup 本机未走安装向导，运行副本由 payload 原地升级）；`MASTER_CFG_PROFILES` 在 4.2.1.53 仍不可用（已知限制）。#B3 `set_iterator` 触发条件仍无法复现（结论只到「无法复现」，见下方未提交节）。
+- 回滚：`latest.json.bak-1.10.2`→`latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1102`→`index.html`（`caddy:caddy` 644），1.10.2 两包仍在同目录；本机运行副本如需回退，1.10.2 的 payload 仍在 `artifacts\win-x64-v1.5.1` 之外无完整副本（原地升级已覆盖），回退需重新解压 1.10.2 ZIP——或直接用回退后的线上清单在应用内更新。证据汇总见根目录 `release-1.10.3-report.md`。
+- 结论：**1.10.3 已上线并在本机装上实测通过**（监听 403.5s 无误杀），公网终验与 GitHub Release 全部通过。
+
+---
+
+## 未提交 · 2026-12-14 19:26 Worker 崩溃深挖与修复（工作树，未提交/未推送/未发版，待 Ao 批准）
+
+- 背景：1.10.2 上线后的同日崩溃。PC 时间 19:26:53 监听 Worker #W2 在启动 45.2s 后死于看门狗 `Timeout (0:00:45)!`，栈停在 `ipc_protocol.py:9 receive` ← `main.py:158`，即**空闲等待命令时被杀，不是卡死**。本次只在原版工作树修复，不提交、不推送、不发版；任务前已暂存的 `docs/TASK-MIMO-TTS.md` 未动。
+- 根因 1（已证实并复现）：`worker_log.watchdog()` 用 `faulthandler.dump_traceback_later(45, exit=True)` 在模块导入时**一次性**武装，从不重置（`phase()` 只武装一次）。监听会话只要活过 45 秒必死，与是否有查询活动无关。1.10.2 引入它之后，每一次 >45s 的监听都会在第 45 秒被自己杀死。修复：预算改为「每个工作阶段（`phase()`）重新计时、阻塞在宿主输入上时（新增 `worker_log.waiting()`，`main.py` 两处 `receive()` 前调用）暂停」；重武装前先显式 `cancel`（实测二次 `dump_traceback_later` 不重置已运行的计时器）。卡死阶段的写栈+退出语义不变。
+- 根因 2（已证实并复现）：`with_snapshot_retry` 的 `except SnapshotBusy` 引用模块**全局**名，但适配器类只在 `main()` 内局部导入，从未绑定到全局。任何失败都会在求值 except 时抛 `NameError` 掩盖原错误；`SnapshotBusy` 本身想重试也重试不了（14:35 #B3 日志原文）。修复：模块级占位类 + `main()` 惰性导入后 `globals()["SnapshotBusy"] = <真类>`。
+- #B3 的 `TypeError: 'set_iterator' object is not callable`（`contact_index.py:37`）：**当前代码+当前真实数据无法复现**——只读探针（`TemporaryDirectory` 出 OneDrive、单快照、关连接）在独立进程跑真实 29,314 行（六列均为 `str`/`int`）建索引 0.38s 成功，完整生产 browse 路径 `capabilities→ready→contacts(60)→stopped` 退出 0。纯 Python 推理下该行（字段恒由 `_text`/`str()` 转为字符串）不可能产生该错误，故推测崩点时刻运行的字节码/文件状态与已提交源码并不一致（陈旧 `.pyc`、OneDrive 同步中间态或手工改过的开发版），**此为未证实推测，不作结论**。加固：单行 gram 建索引失败只跳过该行倒排（条目仍在空查询结果里）、记 `contact-index grams row=…` 与 `unindexed-rows=`，不再整表丢失。
+- 19:26 #B2 `startup-failed OperationCanceledException` + `grace-timeout` 强杀：代码一致性推理为宿主主动取消（切到监听打断了仍在密钥扫描的浏览启动，650ms 优雅期后强杀），不是崩溃，未改。
+- 运行的哪份构建：宿主确为 1.10.2（日志 `host=1.10.2.0`、进程在 `artifacts/win-x64-v1.5.1`），该目录只是用户长期原地升级的安装目录名；其 `worker/*.py` 与仓库 HEAD（1.10.2 发布提交后）逐文件一致。当前工作树修复**尚未覆盖运行副本**，在批准发布/安装前该副本仍会在 45 秒杀监听。
+- 验证（全绿）：复现探针改前——空闲 2s 预算监听在 `receive` 栈退出 1（与 19:26 同签名）、`ValueError` 被 `NameError` 掩盖；改后——同探针存活并正常 `stopped`/退出 0、真实 45s 预算空闲 50s 存活、阶段重武装/空闲暂停/卡死仍写栈退出 1、真实 browse+contacts 生产路径退出 0；`scripts\Test.ps1` 构建 0/0、.NET **403/403**、Python **70/70**（新增看门狗 2 项 + 快照重试 1 项 + 索引降级 1 项）；wx-multi 59/59；`Verify-Source.ps1` PASS。
+- 未验证：修复后在真实宿主里 >45s 的监听端到端（需发布/安装后实测）；#B3 触发条件已消失无法再取证，若复发看新增的 `grams row=`/`unindexed-rows=` 行与是否仍有其他异常被掩盖。
+
+---
+
 ## 1.10.2 · 崩溃诊断与发版上线：Worker 死因入日志 → 出包上传 → 清单切换 → 推送与 Release → 公网终验（2026-12-14）
 
 - 用户指令原文「Worker 经常无规律、不可复现地崩溃……根据现有的日志，看看能不能把漏洞解决一下，然后将日志弄得更丰富一些，如果下次未来还会出现崩溃的话，可以通过日志定位到问题所在。仔细验证，验证通过后直接推新就可以。」本轮由 DeepAI 在本机（Legion）执行诊断、修复、验证与完整发版链路。简历版目录未打开、未改动；`docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态，未纳入任何提交（全部路径限定提交）。
