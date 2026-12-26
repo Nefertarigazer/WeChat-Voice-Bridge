@@ -150,7 +150,7 @@ class ProtocolTests(unittest.TestCase):
                 Path(root, "account", "db_storage", "contact", "contact.db").write_bytes(b"")
                 session = str(uuid4())
                 packet = dict(type="start", session=session, generation=1, account="account",
-                              conversation=CONVERSATION, mode="wechat", root=root, pids=[0], version="4.2.1.53")
+                              conversation=CONVERSATION, mode="wechat", root=root, pids=[0], version="4.2.2.13")
                 with self.spawn(path, tag="W7") as process:
                     output, error = process.communicate(json.dumps(packet).encode() + b"\n", timeout=30)
                     frames = [json.loads(line) for line in output.splitlines()]

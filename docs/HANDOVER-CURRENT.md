@@ -1,10 +1,21 @@
-# 微信语音桥 · 当前交接（2026-12-14，线上 v1.10.3，已装本机实测监听 403.5s 无误杀）
+# 微信语音桥 · 当前交接（2026-12-27，1.10.4 适配与全量验证完成待发版；线上 v1.10.3）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
-## 1.10.3 · 发版回执（2026-12-14，已上线并装本机实测通过，当前状态）
+## 1.10.4 · 适配开发与验证（2026-12-27，待发版，当前状态）
+
+- **续跑点**：代码/测试/文档/版本号已升到 1.10.4 并全量验证通过，尚未提交/打包/上线。下一步按既有直达链路：路径限定提交（不含 `docs/TASK-MIMO-TTS.md`）→ `Publish.ps1` 出 ZIP → `Build-Installer.ps1` 出 Setup → 16 路分块上传 A1 → 备份并替换 `latest.json`（严格六字段）/首页 → 系统 git 推 master + 附注标签 `v1.10.4` → GitHub API Release → 公网全量复核 → 写 `release-1.10.4-report.md` 与回执提交。
+- 微信支持范围统一为 **4.1.11 ≤ v ≤ 4.2.2.13**；真机实测点 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53 / **4.2.1.57** / **4.2.2.13**；带内其他版本取值覆盖、未逐版本实测。`MASTER_CFG_PROFILES` 上限仍为 4.2.0.52（新版本未复测）。
+- 本机微信已从 4.2.1.57 升级到官网 4.2.2（文件版本 **4.2.2.13**，官方安装包 SHA-256 `b844de4f3a13c3bca14b5946fac657c91cc4a2bfaa7f61fa227cfd9e28bb58e3`），现运行中且主窗口已登录；4.2.1.57 与 4.2.2.13 均完成只读探针（70 候选、26/26 HMAC、布局/掩码/偏移/PBKDF2/HMAC 未变）。
+- 验证基线：`Test.ps1` 构建 0/0、.NET **408/408**、Python **70/70**、wx-multi **61/61**、`Verify-Source` PASS；真实 C# Bind 与 worker wechat/browse IPC 通过，4.2.2.14 被 `unsupported_version` 拒绝（exit 2）。
+- 验证期顺带修复 `WorkerDiagnostics.EndAsync` 写结束行后未等日志队列落盘导致的测试偶发缺行（已 flush，全量 408/408 稳定）。
+- 详细记录见 WORKLOG「1.10.4」节与 `temp\PROGRESS-wx422.md`（任务临时进度，未入库）。
+
+---
+
+## 1.10.3 · 发版回执（2026-12-14，已上线并装本机实测通过）
 
 - **续跑点**：1.10.3 已发版闭环，无半截活，下一项新需求从干净 `master` 起步（已暂存的 `docs/TASK-MIMO-TTS.md` 全程未动、未纳入任何提交）。修复提交 **`675e3b15289b05c1c35b99ad3b972d317d64db9b`**（`worker/worker_log.py`、`worker/main.py`、`worker/contact_index.py` 及两测试文件）；发布提交 **`3edaddefeebc80106378516c3ed7b451444cb911`**（`Directory.Build.props`、`ReleaseHistory.cs`、README 徽章与两条直链）；附注标签 **`v1.10.3`**（对象 `c6bc93a078a65367f86ccbeb2c0bfca39073efd9`）指向发布提交；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.3)（id `482166406`，非草稿、非预发布，资产均 `uploaded`）。逐版流水见 WORKLOG「1.10.3」节与下方「未提交修复」原文节（根因与探针证据保留在那一节）。
 - 一句话根因（已修）：1.10.2 的看门狗是导入时武装的一次性 45 秒计时器、从不重置，监听 Worker 活过 45 秒必被自己在空闲 `receive()` 上杀死（19:26:53 #W2）。已改为按工作阶段重新计时、空闲等宿主时暂停。顺带修掉 `SnapshotBusy` 未绑定全局导致的 `NameError` 掩盖原异常（14:35 #B3），并给联系人索引加了单行降级。#B3 的 `set_iterator` 触发条件当前代码+数据无法复现（见 WORKLOG 同名节，结论只记到「无法复现」为止）。

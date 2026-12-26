@@ -222,6 +222,9 @@ internal sealed class WorkerDiagnostics : IDisposable
         WorkerLog.Flush(TimeSpan.FromSeconds(UnknownExit(exit) ? 0.2 : 2));
         Write($"end #{Tag} {kind} reason={reason} exit={ExitText(exit)} uptime={clock.Elapsed.TotalSeconds:0.0}s " +
               $"forced={forced} died={unclaimed.ToString().ToLowerInvariant()}");
+        // The run is over once DisposeAsync returns; callers and reports read the
+        // file right after, so the end line must not still be sitting in the queue.
+        WorkerLog.Flush(TimeSpan.FromSeconds(2));
     }
 
     /// <summary>The code a line reports, without the prefix the reader adds.</summary>

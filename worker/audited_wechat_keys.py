@@ -7,16 +7,19 @@
 # are unchanged from the original file. Nothing in that path is re-guessed.
 #
 # Supported version range (decided by the user, enforced here and in
-# WeChatSession.Bind): WeChat Windows 4.1.11 <= version <= 4.2.1.53.
+# WeChatSession.Bind): WeChat Windows 4.1.11 <= version <= 4.2.2.13.
 #   * 4.1.11 and 4.1.15.99 are 区间覆盖·待实测 (covered by the value range, not
 #     individually tested by us yet; the user will verify on a real client).
-#   * 4.2.1.53 is the currently verified latest version (verified on a real
-#     client on 2026-12-13: the running main process yielded 70 candidates and
-#     all 26 databases under the account's db_storage passed page1 HMAC, with
-#     the same contact/shard structure and zstd payloads). 4.2.0.13, 4.2.0.52
-#     and 4.2.0.53 were verified earlier; all share the same layout, so
-#     behaviour is unchanged and no parameter moved for this bump.
-#   * Versions outside the range (< 4.1.11, 4.1.10.x, > 4.2.1.53) are refused
+#   * 4.2.1.57 and 4.2.2.13 are the currently verified latest versions (both
+#     verified on real clients on 2026-12-27: the running main process yielded
+#     70 candidates and all 26 databases under the account's db_storage passed
+#     page1 HMAC, with the same contact/shard structure). 4.2.0.13, 4.2.0.52,
+#     4.2.0.53 and 4.2.1.53 were verified earlier; all share the same layout,
+#     so behaviour is unchanged and no parameter moved for this bump.
+#   * Versions in the band not individually tried (e.g. 4.2.1.54-4.2.1.56 and
+#     other 4.2.2.x builds) are range-covered by the same single layout band;
+#     they are not claimed as device-tested.
+#   * Versions outside the range (< 4.1.11, 4.1.10.x, > 4.2.2.13) are refused
 #     with "不支持此版本"; no parameters are invented or force-fitted.
 #
 # Parameter organisation follows the ConfigCipherProfile schema of
@@ -94,7 +97,7 @@ class ConfigCipherProfile:
     Offsets may change between Tencent releases; every value lives in its own
     profile row so a new layout needs a new row, not an edit of the scanner.
     Profile selection is strict range membership (see profile_for): versions
-    outside 4.1.11 - 4.2.1.53 are refused, never force-fitted. No candidate is
+    outside 4.1.11 - 4.2.2.13 are refused, never force-fitted. No candidate is
     trusted merely because it was found at an offset: every candidate is finally
     validated with the database page1 HMAC.
     """
@@ -211,12 +214,13 @@ class MasterCfgProfile:
 # ---------------------------------------------------------------------------
 # Version distribution table.
 #
-# Current membership: exactly one supported band, 4.1.11 - 4.2.1.53, served by
+# Current membership: exactly one supported band, 4.1.11 - 4.2.2.13, served by
 # the Config.Cipher layout below (the layout audited upstream across 4.1.13,
 # 4.1.15.x and 4.2.0.11/4.2.0.13, and re-verified on real 4.2.0.52 (2026-11-14),
-# 4.2.0.53 (2026-11-18) and 4.2.1.53 (2026-12-13) clients: 70 candidates, all
-# 26 databases under db_storage passed page1 HMAC - the layout is byte-identical,
-# no parameter changed for 4.2.1.53; our live implementation has always targeted
+# 4.2.0.53 (2026-11-18), 4.2.1.53 (2026-12-13), 4.2.1.57 (2026-12-27) and
+# 4.2.2.13 (2026-12-27) clients: 70 candidates, all 26 databases under db_storage
+# passed page1 HMAC - the layout is byte-identical, no parameter changed for
+# 4.2.1.53, 4.2.1.57 or 4.2.2.13; our live implementation has always targeted
 # this same layout). Bands
 # outside this range do not exist: nothing in any audited upstream publishes
 # different offsets/masks inside it, so there is no version-specific parameter
@@ -228,17 +232,18 @@ class MasterCfgProfile:
 PROFILES: Tuple[ConfigCipherProfile, ...] = (
     ConfigCipherProfile(
         name='wcdb-config-cipher-4.1.11+',
-        # Supported range: 4.1.11 through 4.2.1.53 inclusive (user decision;
-        # 4.2.1.53 is the running client on the audit machine, verified on
-        # 2026-12-13 - its layout equals 4.2.0.13/4.2.0.52/4.2.0.53, so only
-        # the bound moved).
+        # Supported range: 4.1.11 through 4.2.2.13 inclusive (user decision;
+        # 4.2.1.57 and 4.2.2.13 are the running clients on the audit machine,
+        # verified on 2026-12-27 - their layout equals 4.2.0.13/4.2.0.52/
+        # 4.2.0.53/4.2.1.53, so only the bound moved).
         # 4.1.11 and 4.1.15.99: 区间覆盖·待实测 (range coverage, not yet
         # individually device-tested by us - kept on the single layout
-        # below, to be confirmed by the user).
-        # >4.2.1.53: refused (no layout data found anywhere; new layout would
+        # below, to be confirmed by the user). 4.2.1.54-4.2.1.56 and other
+        # 4.2.2.x builds are range-covered, not individually device-tested.
+        # >4.2.2.13: refused (no layout data found anywhere; a new layout would
         # need a new profile row, not a force-fit).
         min_version=(4, 1, 11, 0),
-        max_version=(4, 2, 1, 53),
+        max_version=(4, 2, 2, 13),
         node_back=0x10,
         config_ptr_offset=0x28,
         blob_object_offset=0x88,
@@ -248,7 +253,7 @@ PROFILES: Tuple[ConfigCipherProfile, ...] = (
         # Single XOR mask, byte-identical to the slice baseline: every blob is
         # decoded with CONFIG_XOR_MASK exactly as the original 4.2.0.13 scanner
         # did, so 4.2.0.13 candidate sets are unchanged, and 4.2.0.52/4.2.0.53/
-        # 4.2.1.53 use that same single mask. The field stays a tuple so a future
+        # 4.2.1.53/4.2.1.57/4.2.2.13 use that same single mask. The field stays a tuple so a future
         # layout can add extra masks without editing the engine; no empty mask is
         # used (an empty mask would pass the raw blob through and diverge from the
         # audited baseline). Every candidate is still gated by the per-database
@@ -265,7 +270,9 @@ PROFILES: Tuple[ConfigCipherProfile, ...] = (
 # again on 4.2.1.53 (2026-12-13: weixin.dll found, MASTER_DLL_PATTERN and the
 # 'global_config' landmark both present in the image, yet the pointer chain
 # yielded nothing) extract_master_key_from_cfg returned None, so its upper
-# bound remains at (4, 2, 0, 52) rather than claiming untested coverage.
+# bound remains at (4, 2, 0, 52) rather than claiming untested coverage. The
+# 4.2.1.57/4.2.2.13 audit validated the main Config.Cipher route only; this
+# optional cfg fallback was not re-tested, so its bound stays unchanged.
 MASTER_CFG_PROFILES: Tuple[MasterCfgProfile, ...] = (
     MasterCfgProfile(
         name='master-cfg-4.1.12+',
@@ -313,11 +320,11 @@ class UnsupportedVersionError(RuntimeError):
 def profile_for(version: str) -> ConfigCipherProfile:
     """Return the profile that applies to a WeChat version string.
 
-    Strict membership: 4.1.11 <= v <= 4.2.1.53 returns the single supported
+    Strict membership: 4.1.11 <= v <= 4.2.2.13 returns the single supported
     profile. Anything outside the range - including 4.1.10.x (zero-resident
     key cache since 2025-05, passive scan provably ineffective per
     NinjaSln-labs/wxlocal Issues #125/#152 and scout-lead gap 1), anything
-    below 4.1.11 and anything above 4.2.1.53 - raises UnsupportedVersionError.
+    below 4.1.11 and anything above 4.2.2.13 - raises UnsupportedVersionError.
     Unknown/unparsable versions are refused the same way; there is no
     best-effort fallback (no guessing, no force-fitting).
     """
@@ -327,7 +334,7 @@ def profile_for(version: str) -> ConfigCipherProfile:
             version,
             '不支持此版本：无法确定微信版本，拒绝按未知/无法解析的版本扫描。')
     low = (4, 1, 11) + (0,) * 1
-    high = (4, 2, 1, 53)
+    high = (4, 2, 2, 13)
     width = max(len(parsed), len(low), len(high))
     value = parsed + (0,) * (width - len(parsed))
     low_p = low + (0,) * (width - len(low))
@@ -335,7 +342,7 @@ def profile_for(version: str) -> ConfigCipherProfile:
     if not low_p <= value <= high_p:
         raise UnsupportedVersionError(
             version,
-            '不支持此版本：微信 Windows 版当前仅支持 4.1.11 至 4.2.1.53（含两端及其间'
+            '不支持此版本：微信 Windows 版当前仅支持 4.1.11 至 4.2.2.13（含两端及其间'
             '全部小版本，4.1.11/4.1.15.99 为区间覆盖·待实测）。检测到 %s。' % version)
     for profile in PROFILES:
         if profile.supports(parsed):
@@ -376,11 +383,11 @@ class WeChatDB:
 
     def __init__(self, version: Optional[str] = None) -> None:
         # Version string as reported by the client's file version
-        # (e.g. '4.2.1.53'); validated by profile_for() before every scan.
+        # (e.g. '4.2.2.13'); validated by profile_for() before every scan.
         self.version = version
         self._db_files: List[Tuple[str, str, int]] = []
 
-    # ---------------- strict-range Config.Cipher scan (4.1.11 - 4.2.1.53) ----------------
+    # ---------------- strict-range Config.Cipher scan (4.1.11 - 4.2.2.13) ----------------
 
     def _collect_key_candidates(self, pid: int, seen: set) -> set:
         """Collect candidate key material (no account validation): {(cand, salt_or_None)}
