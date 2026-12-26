@@ -4,6 +4,19 @@
 
 ---
 
+## 1.10.4 · 发版回执：适配微信 4.2.1.57 / 4.2.2.13 上线（2026-12-27）
+
+- 提交与标签：适配/发布提交 **`efb0a2114d8c72cbc1a5c19b2285411eaf84165b`**（19 文件；已核对不含任务前暂存的 `docs/TASK-MIMO-TTS.md`）；附注标签 **`v1.10.4`**（标签对象 `a7128a8ca51e657edace9ff3254c583c215d54c9`）；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.4) id **`498861246`**「微信语音桥 1.10.4」，非草稿、非预发布，Setup 与 ZIP 两资产均 `uploaded` 且大小与本地一致；系统 Git `ls-remote` 复核远端 `master` 与标签指向一致。
+- 产物（PC = 服务端拼装 = 公网全量下载，三方一致）：ZIP **92,262,743** 字节 / `a91d4ba40206fba5a2941746b7ec00bc29161080c09772d6355ce80bc5e4bf25`；Setup **67,165,310** 字节 / `d8e44a6b77ad08c95fd093ee93508b29dbbf315edcabf832d2728cbd7209ecc8`；包内 `WeChatVoiceBridge.exe` ProductVersion `1.10.4+efb0a211…65b`、FileVersion `1.10.4.0`；Setup FileVersion/ProductVersion `1.10.4`；`Assert-CleanPayload` PASS（Publish 输出 1,994 files）。
+- 上传与落盘：16 路分块 32 块（`ALLDONE`），服务端拼装后大小/SHA-256 与 PC 一致；`sudo install -o ubuntu -g ubuntu -m 644` 装入 `/var/www/aoliao/voice-bridge/`；1.10.3 两包保留未删；本轮 `~/vb-stage-1104`、远程临时文件与本地分块已清理。
+- 清单：`https://iceland.de5.net/voice-bridge/latest.json` **749** 字节 / `f328ae1d9f5affea1dd63c87eb09c0edf811c7e39d983e3c0dfb325b5c8f1d03`，**严格六字段**（顺序 `version,publishedAt,url,sha256,size,notes`），`version=1.10.4`、`publishedAt=2026-12-26T21:06:33Z`、`size=92262743`、notes 244 字，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.3`（646 字节 / `475d73ca…4074c7`，ubuntu:ubuntu 644）。
+- 首页：`https://iceland.de5.net/` **36,971** 字节 / `6274f3d06343030539a8092f637c5b4122635f3d27dff0645e6c0f7552b8244e`，4 处 `1.10.3` 改 `1.10.4`，3 条链接全指 `V1.10.4`、旧版残留 0 处，`caddy:caddy` 644；备份 `index.html.bak-1103`（36,971 字节 / `12872f52…f8f9c9`）。
+- 公网终验：清单 GET 200 / 749 字节 / 六字段 / 整字节哈希一致；ZIP 与 Setup 公网全量下载字节数与 SHA-256 均一致；首页 GET 200 / 36,971 字节 / 3 条链接全指 `V1.10.4`；GitHub Release API 复核通过；公开 raw README 含 `V1.10.4` 与 `4.2.2.13`。证据见根目录 `release-1.10.4-report.md`。
+- 回滚：`latest.json.bak-1.10.3` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1103` → `index.html`（`caddy:caddy` 644）；1.10.3 两包仍在同目录。
+- 状态：**1.10.4 已发版闭环**，无半截活；`docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态未动。下一轮新需求从本回执提交后的干净 `master` 起步。详细适配与验证证据见下方「1.10.4 · 适配微信 Windows 4.2.1.57 / 4.2.2.13」节与 `release-1.10.4-report.md`。
+
+---
+
 ## 1.10.4 · 适配微信 Windows 4.2.1.57 / 4.2.2.13：真机只读实测、代码与文档同步（2026-12-27）
 
 - 用户要求：原版语音桥（`D:\OneDrive\文档\ChatGPT\微信语音`，GitHub `Nefertarigazer/WeChat-Voice-Bridge`）适配 4.2.1.53 之后所有新微信版本到最新正式版；先网上核查版本与同类项目证据；先测本机 4.2.1.57，再用官网安装包把本机微信升到最新正式版并复测；解密方式用证据确认；全仓代码/测试/文档/版本号同步，跑全量验证后走既有流水线同步 GitHub、Release、分发站与下载页。简历版与私有历史备份仓未打开、未触碰；`docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态，未纳入任何提交；探针与日志只留计数与校验结果，未记录密钥、聊天内容、账号标识或联系人信息。

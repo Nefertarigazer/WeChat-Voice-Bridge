@@ -58,12 +58,12 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 6. **干完活自己 `git commit`**（用户采纳的 Muse 习惯）。仓库有 remote `origin = https://github.com/Nefertarigazer/WeChat-Voice-Bridge.git`，`master` 跟踪 `origin/master`。
 7. 用户偏好：中文交流；Muse 的恶作剧/吓唬内容要清掉，但**工作、发布、工程记录一律保留**。
 
-## 4. 当前版本与线上状态（2026-12-27，源码 1.10.4；微信 4.2.1.57 / 4.2.2.13 适配待发版）
+## 4. 当前版本与线上状态（2026-12-27，线上 1.10.4；微信 4.2.1.57 / 4.2.2.13 适配已发版）
 
 | 项 | 值 |
 | --- | --- |
-| 线上正式版 | **1.10.3**（提交 `3edadde`，附注标签 `v1.10.3`，`publishedAt=2026-12-14T19:17:10Z`，旧清单备份 `latest.json.bak-1.10.2`）：ZIP `92,262,331` 字节 / `3f53076e7487de720e19bf41c300bfc667474114f0910e461a2309f5bc8adbd4`；Setup `67,165,051` 字节 / `892131eff2fcd4987068eeef51ca925d3f2bcbf566345bf5ab864ae74fc10870` |
-| 源码版本 | `Directory.Build.props` = **1.10.4**（待发版），内容为微信 4.2.1.57 / 4.2.2.13 适配：支持范围 4.1.11 至 4.2.2.13，真机实测点 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53 / 4.2.1.57 / 4.2.2.13 |
+| 线上正式版 | **1.10.4**（提交 `efb0a2114d8c72cbc1a5c19b2285411eaf84165b`，附注标签 `v1.10.4`，`publishedAt=2026-12-26T21:06:33Z`，旧清单备份 `latest.json.bak-1.10.3`）：ZIP `92,262,743` 字节 / `a91d4ba40206fba5a2941746b7ec00bc29161080c09772d6355ce80bc5e4bf25`；Setup `67,165,310` 字节 / `d8e44a6b77ad08c95fd093ee93508b29dbbf315edcabf832d2728cbd7209ecc8` |
+| 源码版本 | `Directory.Build.props` = **1.10.4**（已发版、已推送），内容为微信 4.2.1.57 / 4.2.2.13 适配：支持范围 4.1.11 至 4.2.2.13，真机实测点 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53 / 4.2.1.57 / 4.2.2.13 |
 | 微信支持范围 | `WeChatSession.MinSupportedVersion`–`MaxSupportedVersion` = **4.1.11 ≤ v ≤ 4.2.2.13**；可选 `MASTER_CFG_PROFILES` 上限仍为 4.2.0.52（4.2.0.53、4.2.1.53、4.2.1.57、4.2.2.13 均未验证/取不到） |
 | 1.10.0 ZIP / Setup | ZIP `92,235,707` 字节 / `cfc3a68fb9fef761466c80bb4b96386a7cf49dad52ec7b11155ffd60e46ddbc4`；Setup `67,152,523` 字节 / `0de722c9f1532b0a5e2f7e7f49d38c4aee44622726f52e86db7c76f0bd454aef` |
 | 1.9.0 ZIP / Setup | ZIP `93,495,045` 字节 / `a4874e637d9effef8da27afff2368153f833373725250f4f91a931f6c8cd16ae`；Setup `66,225,136` 字节 / `e8553b70e7f9357aaec3f3c7b17e527775e0e3189174963de07fb7077c4d0b7c` |
@@ -73,7 +73,7 @@ $root = 'D:\OneDrive\文档\ChatGPT\微信语音'
 | 1.8.2 Setup | 67,121,939 字节 / `e9ec6ea486652499ca920aca4670e13daeb0af29056bcd203215f2fead96d6fb` |
 | 1.8.1 ZIP | 92,189,272 字节 / `ca2b07fea5d8d619bd12b5412fad315d29536ec60d1fac5af775e2b92e24fbd0` |
 | 1.8.1 Setup | 67,121,299 字节 / `d8ce0b7c61edcfffe09a0b44d6d1e1be2a9321f7055c268070ffa9b4b4025ef2` |
-| 公网复核 | 清单 HTTP 200，严格六字段（未含 `wechatSupport`），中文说明完整。ZIP 与 Setup HEAD 200 且完整下载重算的 SHA-256 和大小均一致。官网首页 3 条下载链接与显示版本已同步为 1.10.3。 |
+| 公网复核 | 清单 HTTP 200，749 字节，严格六字段（未含 `wechatSupport`），中文说明完整。ZIP 与 Setup 公网全量下载重算的 SHA-256 和大小均一致。官网首页 3 条下载链接与显示版本已同步为 1.10.4。 |
 | 桌面快捷方式 | `D:\OneDrive\桌面\微信语音桥.lnk` → `artifacts\win-x64-v1.4.7-r3\WeChatVoiceBridge.exe`，**仍刻意保持 1.4.7**，让线上版本严格大于桌面版，用户能亲自点一次更新实测 |
 | 上一版 1.8.0 ZIP | 92,188,901 字节 / `3548a75646c6fc05bef293426e43b3cfc444681e1eb0a0e5422ac8776d55bb10`（发布单 `codex_20261112_020446_0bf7a9`） |
 | 上一版 1.8.0 Setup | 67,120,906 字节 / `de8532a06f1015e94ea6f1d7255694b8ffa922abc5cd3b19278d003c857cb551` |

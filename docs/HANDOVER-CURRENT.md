@@ -1,17 +1,19 @@
-# 微信语音桥 · 当前交接（2026-12-27，1.10.4 适配与全量验证完成待发版；线上 v1.10.3）
+# 微信语音桥 · 当前交接（2026-12-27，线上 v1.10.4，已适配微信 4.2.1.57 / 4.2.2.13）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
-## 1.10.4 · 适配开发与验证（2026-12-27，待发版，当前状态）
+## 1.10.4 · 发版回执（2026-12-27，已上线，当前状态）
 
-- **续跑点**：代码/测试/文档/版本号已升到 1.10.4 并全量验证通过，尚未提交/打包/上线。下一步按既有直达链路：路径限定提交（不含 `docs/TASK-MIMO-TTS.md`）→ `Publish.ps1` 出 ZIP → `Build-Installer.ps1` 出 Setup → 16 路分块上传 A1 → 备份并替换 `latest.json`（严格六字段）/首页 → 系统 git 推 master + 附注标签 `v1.10.4` → GitHub API Release → 公网全量复核 → 写 `release-1.10.4-report.md` 与回执提交。
-- 微信支持范围统一为 **4.1.11 ≤ v ≤ 4.2.2.13**；真机实测点 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53 / **4.2.1.57** / **4.2.2.13**；带内其他版本取值覆盖、未逐版本实测。`MASTER_CFG_PROFILES` 上限仍为 4.2.0.52（新版本未复测）。
-- 本机微信已从 4.2.1.57 升级到官网 4.2.2（文件版本 **4.2.2.13**，官方安装包 SHA-256 `b844de4f3a13c3bca14b5946fac657c91cc4a2bfaa7f61fa227cfd9e28bb58e3`），现运行中且主窗口已登录；4.2.1.57 与 4.2.2.13 均完成只读探针（70 候选、26/26 HMAC、布局/掩码/偏移/PBKDF2/HMAC 未变）。
-- 验证基线：`Test.ps1` 构建 0/0、.NET **408/408**、Python **70/70**、wx-multi **61/61**、`Verify-Source` PASS；真实 C# Bind 与 worker wechat/browse IPC 通过，4.2.2.14 被 `unsupported_version` 拒绝（exit 2）。
-- 验证期顺带修复 `WorkerDiagnostics.EndAsync` 写结束行后未等日志队列落盘导致的测试偶发缺行（已 flush，全量 408/408 稳定）。
-- 详细记录见 WORKLOG「1.10.4」节与 `temp\PROGRESS-wx422.md`（任务临时进度，未入库）。
+- **续跑点**：1.10.4 已发版闭环，无半截活；下一项新需求从干净 `master` 起步（`docs/TASK-MIMO-TTS.md` 仍是任务前 `A ` 状态，未纳入任何提交）。发布提交 **`efb0a2114d8c72cbc1a5c19b2285411eaf84165b`**；附注标签 **`v1.10.4`**（对象 `a7128a8ca51e657edace9ff3254c583c215d54c9`）；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.4) id **`498861246`**，非草稿、非预发布，两资产均 `uploaded`；系统 Git `ls-remote` 复核远端一致。
+- 产物（PC = 服务端拼装 = 公网全量下载，三方一致）：ZIP **92,262,743** 字节 / `a91d4ba40206fba5a2941746b7ec00bc29161080c09772d6355ce80bc5e4bf25`；Setup **67,165,310** 字节 / `d8e44a6b77ad08c95fd093ee93508b29dbbf315edcabf832d2728cbd7209ecc8`（包内 exe `1.10.4+efb0a211…65b`；16 路分块 32 块 `ALLDONE`，装入 `/var/www/aoliao/voice-bridge/` `ubuntu:ubuntu` 644，1.10.3 两包保留）。
+- 清单与首页：新 `latest.json` **749** 字节 / `f328ae1d…8f1d03`，**严格六字段**（`version,publishedAt,url,sha256,size,notes`），`publishedAt=2026-12-26T21:06:33Z`，`size=92262743`，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.3`（646 字节 / `475d73ca…4074c7`）。首页 36,971 字节 / `6274f3d0…2b8244e`，3 条链接全指 `V1.10.4`、`1.10.3` 残留 0 处（`caddy:caddy` 644）；备份 `index.html.bak-1103`（`12872f52…f8f9c9`）。公网终验：清单 200/六字段、ZIP 与 Setup 全量下载哈希一致、首页 200、Release API 与 README raw 复核通过。证据见 `release-1.10.4-report.md`。
+- 微信支持范围 **4.1.11 ≤ v ≤ 4.2.2.13**；真机实测点 4.2.0.13 / 4.2.0.52 / 4.2.0.53 / 4.2.1.53 / **4.2.1.57** / **4.2.2.13**；带内其他版本（4.2.1.54–4.2.1.56 与 4.2.2 其他构建）取值覆盖、未逐版本实测，对外不得写「已实测」。`MASTER_CFG_PROFILES` 上限仍为 4.2.0.52（新版本未复测）。布局/掩码/偏移/PBKDF2/HMAC 未变，解密方式未改。
+- 本机微信已从 4.2.1.57 升级到官网 4.2.2（文件版本 **4.2.2.13**，官方安装包 SHA-256 `b844de4f3a13c3bca14b5946fac657c91cc4a2bfaa7f61fa227cfd9e28bb58e3`），现运行中且主窗口已登录；4.2.1.57 与 4.2.2.13 均完成只读探针（70 候选、26/26 HMAC、quick_check 5/5、联系人 29,547 行）。
+- 验证基线：`Test.ps1` 构建 0/0、.NET **408/408**、Python **70/70**、wx-multi **61/61**、`Verify-Source` PASS；真实 C# Bind 与 worker wechat/browse IPC 通过，4.2.2.14 被 `unsupported_version` 拒绝（exit 2）。验证期顺带修复 `WorkerDiagnostics.EndAsync` 写结束行后未等日志队列落盘导致的测试偶发缺行。
+- 回滚：`latest.json.bak-1.10.3` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1103` → `index.html`（`caddy:caddy` 644）；1.10.3 两包仍在同目录。
+- 未验证：4.2.1.54–4.2.1.56 与 4.2.2 其他构建未逐版本实测；4.2.2.13 上未重跑完整听感链路（本轮为密钥提取 + Worker 浏览/消息会话）；本轮未把 1.10.4 安装到本机长期运行副本；`MASTER_CFG_PROFILES` 新版本未复测。
 
 ---
 
@@ -510,7 +512,7 @@
 
 - 先读 `AGENTS.md`。所有真实 DB 探针必须 `tempfile.TemporaryDirectory()`，放在本地 scratch、OneDrive 之外；同批复用一个快照；离开上下文前关闭 SQLite/子进程；DB/WAL/SHM 不进项目、报告、发布物。
 - 不修改微信进程内存、不注入/Hook/UIA 热激活、不发微信消息、**不重写密钥扫描算法**。`scripts/Verify-Source.ps1` 会强制 `ReadProcessMemory` 只出现在 `worker/audited_wechat_keys.py`。
-- 微信受审计支持范围是 `WeChatSession.MinSupportedVersion`–`MaxSupportedVersion`（当前 **4.1.11–4.2.1.53**），不要擅自放宽；范围外的版本必须走 `unsupported_version` 通道拒绝。只读访问也不保证符合微信平台规范或账号安全。
+- 微信受审计支持范围是 `WeChatSession.MinSupportedVersion`–`MaxSupportedVersion`（当前 **4.1.11–4.2.2.13**），不要擅自放宽；范围外的版本必须走 `unsupported_version` 通道拒绝。只读访问也不保证符合微信平台规范或账号安全。
 - 始终手动开始、初始 IDLE，结束取消整条链路；不自动恢复监听。
 - 用户配置与 DPAPI 密钥在 `%LOCALAPPDATA%\WeChatVoiceBridge`，不进发布包；不删用户数据库、录音、配置。
 - **不得重新引入任何出厂预置 API 服务、出厂音色、不可删条目或内置密钥**：全新安装的「语音服务」与「我的音色」两个列表都必须为空。`scripts/Verify-Source.ps1` 会拦截再次播种（`providers.Insert(` / `SyncDefaultFish` / `DefaultFishId` / `VoicePresets` / `LegacyPresetProviderId`）、迁移或孤儿绑定缺失、以及 `fish-default` 字面量扩散；`scripts/Assert-CleanPayload.ps1` 会在 ZIP / Setup 打包前拦下个人配置与真实 API Key。
