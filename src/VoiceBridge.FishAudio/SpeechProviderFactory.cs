@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -22,18 +23,25 @@ public sealed class SpeechProviderFactory : IDisposable
 {
     private readonly HttpClient http;
     private readonly Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge;
+    private readonly Action<string>? log;
+    private readonly Action<string>? progress;
     private readonly ConcurrentDictionary<string, FailureBlock> failures = new(StringComparer.Ordinal);
     private bool disposed;
 
     /// <param name="edge">Runs the bundled edge-tts helper; null when this build has none.</param>
+    /// <param name="log">Receives stage timings (never credentials or message text).</param>
+    /// <param name="progress">Receives short user-visible stage messages for the active preview.</param>
     public SpeechProviderFactory(HttpMessageHandler? handler = null,
-        Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge = null)
+        Func<EdgeSpeechRequest, CancellationToken, Task<byte[]>>? edge = null,
+        Action<string>? log = null, Action<string>? progress = null)
     {
         http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
         this.edge = edge;
+        this.log = log;
+        this.progress = progress;
     }
 
     public ISpeech Create(SpeechProviderProfile provider, VoiceProfile voice, Func<string> readCredential)
@@ -292,18 +300,43 @@ public sealed class SpeechProviderFactory : IDisposable
             if (owner.failures.TryGetValue(provider.Id, out var blocked) && blocked.Signature == signature &&
                 blocked.Until > DateTimeOffset.UtcNow)
                 throw new BridgeException(blocked.Message);
+            var clock = Stopwatch.StartNew();
+            var stage = "等待响应头";
+            owner.log?.Invoke($"合成开始 kind={provider.Kind} model={provider.Model} timeout={provider.TimeoutSeconds}s chars={text.Length}");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(provider.TimeoutSeconds));
             try
             {
                 for (var attempt = 0; ; attempt++)
                 {
+                    var attemptNo = attempt + 1;
                     TimeSpan retry;
+                    stage = "等待响应头";
+                    owner.log?.Invoke($"合成请求发出 attempt={attemptNo} elapsed={clock.ElapsedMilliseconds}ms");
+                    owner.progress?.Invoke("正在等待语音服务响应…");
                     using (var request = await BuildRequestAsync(endpoint, key, text, deadline.Token))
                     using (var response = await owner.http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token))
                     {
+                        owner.log?.Invoke($"合成收到响应头 attempt={attemptNo} status={(int)response.StatusCode} elapsed={clock.ElapsedMilliseconds}ms{ServerTiming(response)}");
                         if (response.IsSuccessStatusCode)
-                            return await ReadAudioAsync(response, firstAudio, deadline.Token);
+                        {
+                            stage = "下载音频";
+                            owner.progress?.Invoke("已收到语音响应，正在下载音频…");
+                            var announced = false;
+                            var audio = await ReadAudioAsync(response, () =>
+                            {
+                                if (!announced)
+                                {
+                                    announced = true;
+                                    owner.log?.Invoke($"合成首个音频数据 attempt={attemptNo} elapsed={clock.ElapsedMilliseconds}ms");
+                                    owner.progress?.Invoke("已收到音频数据，正在下载…");
+                                }
+                                firstAudio();
+                            }, deadline.Token);
+                            owner.log?.Invoke($"合成下载完成 attempt={attemptNo} bytes={audio.Bytes.Length} elapsed={clock.ElapsedMilliseconds}ms");
+                            owner.progress?.Invoke("音频下载完成，准备播放…");
+                            return audio;
+                        }
                         var status = (int)response.StatusCode;
                         var failure = Failure(status);
                         if (status is 401 or 403)
@@ -322,34 +355,67 @@ public sealed class SpeechProviderFactory : IDisposable
                         var freeFish = provider.Kind == SpeechProviderKind.Fish && provider.Model is "" or FishSpeech.Model;
                         if (!freeFish || status is not 429 && status is not (>= 500 and <= 599) ||
                             attempt >= 2 || retry > TimeSpan.FromSeconds(5))
+                        {
+                            owner.log?.Invoke($"合成失败 attempt={attemptNo} status={status} elapsed={clock.ElapsedMilliseconds}ms");
                             throw failure;
+                        }
+                        var wait = retry < TimeSpan.Zero ? TimeSpan.Zero : retry;
+                        owner.log?.Invoke($"合成重试 attempt={attemptNo} status={status} delayMs={(int)wait.TotalMilliseconds} elapsed={clock.ElapsedMilliseconds}ms");
+                        owner.progress?.Invoke(wait > TimeSpan.Zero
+                            ? $"语音服务暂时不可用（HTTP {status}），{Math.Ceiling(wait.TotalSeconds):0} 秒后重试第 {attemptNo + 1} 次…"
+                            : $"语音服务暂时不可用（HTTP {status}），正在重试第 {attemptNo + 1} 次…");
                     }
                     await Task.Delay(retry < TimeSpan.Zero ? TimeSpan.Zero : retry, deadline.Token);
                 }
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                throw new BridgeException("语音 API 请求超时，本条已跳过。");
+                owner.log?.Invoke($"合成超时 stage={stage} timeout={provider.TimeoutSeconds}s elapsed={clock.ElapsedMilliseconds}ms");
+                throw new BridgeException($"语音 API 请求超时（配置 {provider.TimeoutSeconds} 秒），本条已跳过。");
             }
-            catch (HttpRequestException) { throw new BridgeException("语音 API 网络连接失败，请检查服务地址和网络。"); }
-            catch (IOException) { throw new BridgeException("语音响应传输中断，本条已跳过。"); }
+            catch (HttpRequestException error)
+            {
+                owner.log?.Invoke($"合成网络失败 stage={stage} elapsed={clock.ElapsedMilliseconds}ms error={error.GetType().Name}");
+                throw new BridgeException("语音 API 网络连接失败，请检查服务地址和网络。");
+            }
+            catch (IOException error)
+            {
+                owner.log?.Invoke($"合成传输中断 stage={stage} elapsed={clock.ElapsedMilliseconds}ms error={error.GetType().Name}");
+                throw new BridgeException("语音响应传输中断，本条已跳过。");
+            }
             catch (JsonException) { throw new BridgeException("语音 API 返回的数据格式不受支持。"); }
             catch (FormatException) { throw new BridgeException("语音 API 返回了无效的音频编码。"); }
             catch (XmlException) { throw new BridgeException("本条文字包含 Azure SSML 不支持的字符，已跳过。"); }
+        }
+
+        private static string ServerTiming(HttpResponseMessage response)
+        {
+            if (!response.Headers.TryGetValues("Server-Timing", out var values))
+                return "";
+            var text = string.Join(" ", values).ReplaceLineEndings(" ").Replace("\"", "'");
+            if (text.Length > 160) text = text[..160];
+            return text.Length == 0 ? "" : $" serverTiming=\"{text}\"";
         }
 
         private async Task<AudioData> SynthesizeEdgeAsync(string text, Action firstAudio, CancellationToken token)
         {
             if (owner.edge is null)
                 throw new BridgeException("这个版本缺少 Edge 朗读组件，请重新安装软件。");
+            var clock = Stopwatch.StartNew();
+            owner.log?.Invoke($"合成开始 kind={provider.Kind} timeout={provider.TimeoutSeconds}s chars={text.Length}");
+            owner.progress?.Invoke("正在请求 Edge 朗读…");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(provider.TimeoutSeconds));
             byte[] bytes;
             try { bytes = await owner.edge(new(text, voice.VoiceId, voice.Speed), deadline.Token); }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                throw new BridgeException("Edge 朗读请求超时，本条已跳过。");
+                owner.log?.Invoke($"合成超时 stage=Edge朗读 timeout={provider.TimeoutSeconds}s elapsed={clock.ElapsedMilliseconds}ms");
+                throw new BridgeException($"Edge 朗读请求超时（配置 {provider.TimeoutSeconds} 秒），本条已跳过。");
             }
+            owner.log?.Invoke($"合成首个音频数据 attempt=1 elapsed={clock.ElapsedMilliseconds}ms");
+            owner.log?.Invoke($"合成下载完成 attempt=1 bytes={bytes.Length} elapsed={clock.ElapsedMilliseconds}ms");
+            owner.progress?.Invoke("音频下载完成，准备播放…");
             var audio = Detect(bytes);
             firstAudio();
             return audio;

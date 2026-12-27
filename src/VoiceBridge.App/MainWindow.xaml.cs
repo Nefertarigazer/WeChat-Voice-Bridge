@@ -178,6 +178,10 @@ public partial class MainWindow : Window
         previewOnly = previewSettings is not null;
         this.http = http;
         InitializeComponent();
+        speechFactory = new SpeechProviderFactory(
+            edge: (request, token) => EdgeHost.SpeakAsync(request.Text, request.Voice, request.Speed, token),
+            log: line => AppLog.Write(line),
+            progress: OnSynthesisProgress);
         InitializeUpdates(updateNotice);
         // The update dot breathes for the whole session; only the pill's breath is
         // state-dependent (see SetPillBreathing).
@@ -886,10 +890,15 @@ public partial class MainWindow : Window
         bool completeManual = true)
     {
         await Task.Yield();
+        var clock = Stopwatch.StartNew();
         try
         {
+            BeginSynthProgress();
             var audio = await speech.SynthesizeAsync(text, () => { }, token);
             token.ThrowIfCancellationRequested();
+            EndSynthProgress();
+            AppLog.Write($"合成音频开始播放 bytes={audio.Bytes.Length} elapsed={clock.ElapsedMilliseconds}ms");
+            notice = "正在播放…";
             await player.PlayAsync(audio, play =>
             {
                 if (token.IsCancellationRequested)
@@ -897,13 +906,15 @@ public partial class MainWindow : Window
                 play();
                 return true;
             }, token);
+            AppLog.Write($"合成播放完成 elapsed={clock.ElapsedMilliseconds}ms");
             notice = "试听完成。";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { notice = "试听已取消。"; }
         catch (BridgeException error) { notice = error.Message; }
-        catch (Exception) { notice = "试听遇到异常。"; }
+        catch (Exception error) { notice = "试听遇到异常。"; AppLog.Write($"试听异常：{error.GetType().Name}。"); }
         finally
         {
+            EndSynthProgress();
             if (completeManual)
             {
                 manualCancel?.Dispose();

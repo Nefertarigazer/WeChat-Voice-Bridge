@@ -417,6 +417,45 @@ public sealed class ProviderTests
         var error = await Assert.ThrowsAsync<BridgeException>(() => factory.Create(Profile() with { TimeoutSeconds = 5 }, Voice, () => "test-key")
             .SynthesizeAsync("hi", () => { }, CancellationToken.None));
         Assert.Contains("超时", error.Message);
+        Assert.Contains("5", error.Message);
+    }
+
+    [Fact]
+    public async Task SynthesisLogsStagesRetriesAndProgressWithoutLeakingSecretOrText()
+    {
+        var calls = 0;
+        var handler = new Handler((_, _) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                var busy = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                busy.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
+                return Task.FromResult(busy);
+            }
+            return Task.FromResult(Audio(Mp3()));
+        });
+        var logs = new List<string>();
+        var progress = new List<string>();
+        using var factory = new SpeechProviderFactory(handler, log: logs.Add, progress: progress.Add);
+        var first = 0;
+        await factory.Create(Profile(SpeechProviderKind.Fish), Voice, () => "secret-key-123")
+            .SynthesizeAsync("机密文本SECRET", () => first++, CancellationToken.None);
+        Assert.Equal(1, first);
+        Assert.Contains(logs, line => line.Contains("合成开始") && line.Contains("kind=Fish"));
+        Assert.Contains(logs, line => line.Contains("合成请求发出 attempt=1"));
+        Assert.Contains(logs, line => line.Contains("合成收到响应头 attempt=1 status=503"));
+        Assert.Contains(logs, line => line.Contains("合成重试 attempt=1 status=503"));
+        Assert.Contains(logs, line => line.Contains("合成请求发出 attempt=2"));
+        Assert.Contains(logs, line => line.Contains("合成收到响应头 attempt=2 status=200"));
+        Assert.Contains(logs, line => line.Contains("合成首个音频数据 attempt=2"));
+        Assert.Contains(logs, line => line.Contains("合成下载完成 attempt=2"));
+        Assert.Contains(progress, line => line.Contains("正在等待语音服务响应"));
+        Assert.Contains(progress, line => line.Contains("已收到语音响应"));
+        Assert.Contains(progress, line => line.Contains("已收到音频数据"));
+        Assert.Contains(progress, line => line.Contains("音频下载完成"));
+        var visible = string.Join("\n", logs.Concat(progress));
+        Assert.DoesNotContain("secret-key-123", visible);
+        Assert.DoesNotContain("机密文本SECRET", visible);
     }
 
     [Fact]

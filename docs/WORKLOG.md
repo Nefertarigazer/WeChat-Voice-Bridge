@@ -4,6 +4,23 @@
 
 ---
 
+## 语音合成耗时异常排查与修复：分段日志、进度提示与超时可见（2026-12-28）
+
+- 触发：用户报告 1.10.4 单条短句试听「你好，这是微信语音桥的试音。」连接约 2.7–2.9 秒建立、约 108.10–108.65 秒断开后出声，配置 `TimeoutSeconds=45` 两次未触发；要求查明等待位置、加分段计时日志、修根因、确认超时与重试可见并部署实测。只改原版 `D:\OneDrive\文档\ChatGPT\微信语音`；简历版与微信数据、联系人配置、凭据未动；`docs/TASK-MIMO-TTS.md` 保持任务前 staged 状态未纳入提交。
+- 排查证据（经原版 1.10.4 的 `VoiceBridge.FishAudio.dll` 与真实 Fish Key，在内存中 DPAPI 解密、不落盘、不打印 Key；探针输出不含消息正文或凭据）：
+  - 本地回环模拟服务发响应头后停住不发体：`TimeoutSeconds=5` 在 5.034 秒抛出「语音 API 请求超时」；直连真实 Fish 且 5 秒超时时在 5.058 秒中止；说明 `SendAsync` 与下载阶段都受配置超时约束。
+  - 运行中真实应用（1.10.4）把超时临时改为 5 秒后用 252 字长文本试听：`T+5.15s` 界面显示「语音 API 请求超时，本条已跳过」，随后已恢复 `TimeoutSeconds=45`、重启并核对配置与凭据文件哈希未变。45 秒配置同样有效：长文本在点击后约 45.2 秒准时超时（而不是等完整响应）。先前「试听完成」提示在播放结束后才出现，短句约 22 秒合成 + 约 4 秒播放，98 字约 44 秒合成 + 约 18 秒播放，因此单看「试听完成」会把播放时间算进去。
+  - 真实 Fish `s3-pro-free` 请求的耗时位置：响应头在请求发出后 **约 21–38 秒**才返回，响应头 `Server-Timing` 的 `cfWorker;dur` 为 **约 21–38 秒**，随后首个音频体字节约 5–10 ms 到达、整包下载 1–11 秒；直接连接与经系统代理结果一致。对照：错误 Key 的 401 约 0.6–0.7 秒返回；更换音色（聂聂/新聂聂）、`latency=low/balanced`、`normalize=false`、短句/98 字、mp3/wav/pcm 等变体，`cfWorker` 仍在 21–27 秒左右。Fish 官方文档也注明 `s3-pro-free` 是 fair-use 限定的免费测试模型。结论：**这约 20–38 秒（以及高峰期更慢）发生在 Fish 服务端推理/排队，不在本机网络、代理或客户端请求构造**；客户端无法把该服务端耗时改成秒级，未切换模型或改走付费接口。Muse 观察到的 108 秒与当前 45 秒配置下应用实测（约 25–47 秒内必有结果或超时）无法复现为同一链路；已保留上述证据供复核。
+  - 客户端原有不足：合成阶段没有分段计时日志；试听提示只显示「正在合成…」并在 5 秒后被清空，之后用户对着空白/「合成中」干等；重试只在内部发生，界面与日志不可见。
+- 代码改动（4 文件，170 增 9 删）：
+  - `src/VoiceBridge.FishAudio/SpeechProviderFactory.cs`：构造参数新增可选 `log`/`progress` 回调；`ProviderSpeech.SynthesizeAsync`/`SynthesizeEdgeAsync` 记录 `合成开始`（kind/model/timeout/chars，不含正文与 Key）、每次 `合成请求发出 attempt=N`、`合成收到响应头 attempt=N status=… elapsed=…ms`（并带脱敏截断的 `Server-Timing`）、`合成首个音频数据`、`合成下载完成 bytes=…`、`合成重试 attempt=N status=… delayMs=…`、`合成失败 status=…`、`合成超时 stage=… timeout=…`、网络/传输异常类型；超时提示带配置秒数（「配置 45 秒」）。重试次数、状态码与阶段耗时全部可查。
+  - `src/VoiceBridge.App/MainWindow.Library.cs`、`src/VoiceBridge.App/MainWindow.xaml.cs`：把工厂日志接到 `AppLog.Write`（`%LOCALAPPDATA%\WeChatVoiceBridge\app.log`），进度接到试听提示；试听合成期间每 0.5 秒刷新「当前阶段（已等待 X 秒）」，收到响应头/音频数据/下载完成/重试均有阶段文案；开始播放与播放完成写 `合成音频开始播放 bytes=… elapsed=…ms`、`合成播放完成` 日志。
+  - `tests/VoiceBridge.Tests/ProviderTests.cs`：新增 `SynthesisLogsStagesRetriesAndProgressWithoutLeakingSecretOrText`，覆盖 503 重试、各阶段日志、进度文案，并断言日志不含凭据与消息正文；超时用例补充校验配置秒数出现在提示中。
+- 验证：`scripts\Test.ps1 -Dotnet %TEMP%\wvb-sdk\sdk-tmp\dotnet.exe` Release 构建 **0 警告 0 错误**、.NET **409/409 PASS**（原 408 + 新 1）、Python **70/70 PASS**；未验证项：尚未构建部署运行副本、未实测新进度提示与 app.log 输出、未发版。
+- 下一节：构建部署到本机长期运行副本 `artifacts\win-x64-v1.5.1`，重启应用并实测短句试听（记录界面阶段提示与 app.log 分段计时）、核对 app.log 无 Key/正文、复测超时；随后按结果更新交接并决定是否发布（本单发布条件为短句恢复秒级，当前服务端耗时未满足）。
+
+---
+
 ## 1.10.4 · 发版回执：适配微信 4.2.1.57 / 4.2.2.13 上线（2026-12-27）
 
 - 提交与标签：适配/发布提交 **`efb0a2114d8c72cbc1a5c19b2285411eaf84165b`**（19 文件；已核对不含任务前暂存的 `docs/TASK-MIMO-TTS.md`）；附注标签 **`v1.10.4`**（标签对象 `a7128a8ca51e657edace9ff3254c583c215d54c9`）；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.4) id **`498861246`**「微信语音桥 1.10.4」，非草稿、非预发布，Setup 与 ZIP 两资产均 `uploaded` 且大小与本地一致；系统 Git `ls-remote` 复核远端 `master` 与标签指向一致。

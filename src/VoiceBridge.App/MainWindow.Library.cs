@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Threading;
 using VoiceBridge.Audio;
 using VoiceBridge.Core;
 using VoiceBridge.FishAudio;
@@ -18,8 +20,7 @@ public partial class MainWindow
 {
     // The free Edge voices run through the bundled edge-tts helper (one child process).
     private static readonly EdgeSpeechHost EdgeHost = new();
-    private readonly SpeechProviderFactory speechFactory = new(edge: (request, token) =>
-        EdgeHost.SpeakAsync(request.Text, request.Voice, request.Speed, token));
+    private readonly SpeechProviderFactory speechFactory;
     private readonly AvatarCache avatars = new();
     private readonly ContactSearchCache contactIndexCache = new();
     private readonly CancellationTokenSource avatarStop = new();
@@ -40,6 +41,50 @@ public partial class MainWindow
         bool ProviderMissing);
     private sealed record RoutingSnapshot(ContactProfile[] Contacts, VoiceProfile[] Voices,
         SpeechProviderProfile[] Providers, Dictionary<string, string> Credentials);
+
+    private DispatcherTimer? synthProgressTimer;
+    private Stopwatch? synthProgressClock;
+    private string synthProgressStage = "正在等待语音服务响应…";
+
+    private void OnSynthesisProgress(string message)
+    {
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (manualCancel is null) return;
+            synthProgressStage = message;
+            UpdateSynthProgressNotice();
+        }));
+    }
+
+    private void BeginSynthProgress()
+    {
+        synthProgressTimer?.Stop();
+        synthProgressStage = "正在等待语音服务响应…";
+        synthProgressClock = Stopwatch.StartNew();
+        UpdateSynthProgressNotice();
+        synthProgressTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        synthProgressTimer.Tick += (_, _) => UpdateSynthProgressNotice();
+        synthProgressTimer.Start();
+    }
+
+    private void UpdateSynthProgressNotice()
+    {
+        if (synthProgressClock is null || manualCancel is null) return;
+        var text = $"{synthProgressStage}（已等待 {synthProgressClock.Elapsed.TotalSeconds:0.#} 秒）";
+        noticeTimer?.Stop();
+        noticeField = text;
+        HintText.Text = text.TrimEnd('。');
+        if (HintToast.Visibility != Visibility.Visible) ShowHint();
+        noticeTimer?.Start();
+    }
+
+    private void EndSynthProgress()
+    {
+        synthProgressTimer?.Stop();
+        synthProgressTimer = null;
+        synthProgressClock = null;
+    }
 
     /// <summary>
     /// Vendor label survives deleting the connection that created a voice: another

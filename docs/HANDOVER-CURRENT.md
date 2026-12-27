@@ -4,6 +4,17 @@
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
+## 语音合成耗时异常排查与修复（2026-12-28，工作树修复已过单测，待部署实测，未发版，当前状态）
+
+- **续跑点**：代码与单测已完成（见 WORKLOG 顶部同名节），下一步把当前工作树构建部署到本机长期运行副本 `artifacts\win-x64-v1.5.1` 并重启实测新进度提示与 `app.log` 分段日志，再更新本文件与 WORKLOG；未升版本、未改 `latest.json`、未发 GitHub Release，线上仍是 v1.10.4。
+- **已证实根因（服务端为主）**：Fish `s3-pro-free` 真实请求的响应头 `Server-Timing` 显示 `cfWorker;dur` 约 **21–38 秒**才回响应头，之后音频体 5–10 ms 到达、下载 1–11 秒；换音色、`latency`、`normalize`、文本长度、格式、直连/代理均为服务端耗时；错误 Key 401 约 0.6–0.7 秒。客户端请求代码自 1.9 未改，无法把服务端 20–38 秒降到秒级；按任务边界不切付费模型、不硬改。
+- **客户端超时已实测有效**：临时把运行中应用的 `TimeoutSeconds` 改为 5，252 字长文本在 5.15 秒准时提示超时；恢复 45 并重启后长文本在点击后约 45.2 秒准时超时；短句合成约 22 秒 + 播放约 4 秒；98 字约 44 秒合成 + 约 18 秒播放（「试听完成」在播放结束后才显示）。测试后 `%LOCALAPPDATA%\WeChatVoiceBridge\settings.json` 恢复为备份值（TimeoutSeconds=45、TestText 默认、凭据文件 SHA-256 未变）。
+- **本次改动**：`SpeechProviderFactory` 加可选 `log`/`progress` 回调并输出分段计时（合成开始、请求发出、响应头 status+elapsed+Server-Timing、首个音频数据、下载完成 bytes、重试 attempt+status+delay、失败/超时/网络异常类型、开始播放、播放完成；不含 Key/正文）；试听提示在合成期间按阶段显示并每 0.5 秒刷新已等待秒数；超时提示带配置秒数；新增回归测试 1 项。
+- **验证**：Release 构建 0/0、.NET **409/409 PASS**、Python **70/70 PASS**；`Verify-Source.ps1` 待跑；未部署实测、未发版。
+- **发布判断**：任务要求修复后短句试听恢复秒级才发布；当前 Fish 服务端耗时 20–38 秒未满足该条件，不能谎报已恢复秒级；是否继续发布（或在 Fish 恢复后再发/由 Ao 决定是否接受服务端等待并仅发布日志与进度改进）是当前唯一外部卡点，需向 Ao 说明证据后由其拍板。
+
+---
+
 ## 1.10.4 · 发版回执（2026-12-27，已上线，当前状态）
 
 - **续跑点**：1.10.4 已发版闭环，无半截活；下一项新需求从干净 `master` 起步（`docs/TASK-MIMO-TTS.md` 仍是任务前 `A ` 状态，未纳入任何提交）。发布提交 **`efb0a2114d8c72cbc1a5c19b2285411eaf84165b`**；附注标签 **`v1.10.4`**（对象 `a7128a8ca51e657edace9ff3254c583c215d54c9`）；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.4) id **`498861246`**，非草稿、非预发布，两资产均 `uploaded`；系统 Git `ls-remote` 复核远端一致。
