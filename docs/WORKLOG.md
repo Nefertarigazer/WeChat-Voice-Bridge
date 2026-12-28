@@ -4,6 +4,16 @@
 
 ---
 
+## 1.10.5 · 发版准备：版本号、更新说明与 README 同步（2026-12-28）
+
+- 触发：Ao 于 2026-12-28 10:29 CST 拍板「就这样发 1.10.5，GitHub 和下载页全同步」，接受 Fish `s3-pro-free` 服务端当前 21–38 秒等待，不再等短句恢复秒级。
+- 本节改动（3 个文件）：`Directory.Build.props` 版本 `1.10.4` → **1.10.5**；`src/VoiceBridge.App/ReleaseHistory.cs` 顶部新增 1.10.5 条目「语音合成进度与超时提示更清楚」（合成阶段与已等待秒数实时显示、超时提示带配置秒数、重试状态码与等待时间、分段计时日志，并明确说明本版未改变 Fish 服务端耗时与默认模型，不声称合成速度恢复秒级）；`README.md` 应用版本徽章与 Setup/ZIP 两条直链同步为 `1.10.5` / `V1.10.5`。
+- `docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态，不纳入任何提交；FlClash/TUN/系统代理、微信数据、联系人配置与凭据均未触碰。
+- 验证：待下一节全量 `Test.ps1`、`Verify-Source.ps1`、出包与发版门禁。
+- 下一节：提交本发版准备，构建 ZIP/Setup 并跑门禁，上传 A1 分发站、同步首页与 `latest.json`、推送 master 与标签、创建 GitHub Release 并公网复核、更新本机运行副本后写发版回执与报告。
+
+---
+
 ## 语音合成耗时异常排查与修复 · 部署实测、报告与清理（2026-12-28）
 
 - 部署：旧宿主已通过界面正常关闭；把提交 `d1a5718006e1dc9db7ea7753138eb5233aea8354` 构建的 payload 镜像到本机长期运行副本 `artifacts\win-x64-v1.5.1`，部署后 exe ProductVersion `1.10.4+d1a5718…8354`、FileVersion `1.10.4.0`；`Assert-CleanPayload` 再次 PASS（1,994 files）。重启后 `settings.json` 与测试前备份逐字节一致（SHA-256 `5B6023BA…C646E8`，TimeoutSeconds=45、model `s3-pro-free`），`fish-keys.dpapi` 哈希未变。
