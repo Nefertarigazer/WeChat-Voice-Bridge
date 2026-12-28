@@ -71,7 +71,7 @@
 - 旧宿主 pid `73612`（1.10.4+d1a5718）已通过界面关闭按钮正常退出（无强杀）。
 - 将 `artifacts\win-x64-v1.10.5` 用 robocopy /MIR 原地升级到长期运行副本 `artifacts\win-x64-v1.5.1`；部署后 exe ProductVersion = `1.10.5+a80ed7f20ef71df6ececa1e415131e453cea004c`、FileVersion `1.10.5.0`；对部署目录重新执行 `Assert-CleanPayload` **PASS**（1,994 files）。
 - 新宿主 pid `131224` 在 Session 1 启动并保持运行：UIA 确认主窗口出现且显示「已更新到 v1.10.5」「语音合成进度与超时提示更清楚」更新说明；已点「知道了」关闭说明并将窗口最小化；进程 Responding=True。
-- `%LOCALAPPDATA%\WeChatVoiceBridge\release-notes-seen.json` 记为 `"1.10.5"`。`settings.json` 由应用正常关闭时回写（SHA-256 由 `5B6023BA…C646E8` 变为 `9496E77A…C52E25`）；回读配置：`TimeoutSeconds=45`、模型 `s3-pro-free`、1 个语音服务、1 个音色、联系人配置计数 0、试听文本为空。`fish-keys.dpapi` SHA-256 保持 `1F2F7A6A…BF75DA` 未变。未修改微信数据、联系人配置、凭据、FlClash/TUN/系统代理。
+- `%LOCALAPPDATA%\WeChatVoiceBridge\release-notes-seen.json` 记为 `"1.10.5"`。`settings.json` 由应用正常关闭/收起时回写（当前 SHA-256 `F4CC9C794D651387A22A3196E8A46C82A0E185DFEF5137EF2524617AE650DD61`，发版检查时为 `9496E77A…C52E25`）；回读配置：`TimeoutSeconds=45`、模型 `s3-pro-free`、1 个语音服务、1 个音色、联系人配置计数 0、试听文本为空。`fish-keys.dpapi` SHA-256 保持 `1F2F7A6A…BF75DA` 未变。未修改微信数据、联系人配置、凭据、FlClash/TUN/系统代理。
 
 ## 回滚方法
 
