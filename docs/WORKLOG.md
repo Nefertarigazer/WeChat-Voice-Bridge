@@ -4,6 +4,22 @@
 
 ---
 
+## 1.10.5 · 发版回执：出包、上传、GitHub Release、清单/首页切换、公网核验与本机升级（2026-12-28）
+
+- 提交与标签：发布提交 **`a80ed7f20ef71df6ececa1e415131e453cea004c`**（5 文件，已核对不含任务前暂存的 `docs/TASK-MIMO-TTS.md`）；附注标签 **`v1.10.5`**（对象 `b0bbd2103cd21c9cf0683d0565f521eb1c35c3ff`）；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.5) id **`500273779`**「微信语音桥 1.10.5」，非草稿、非预发布，Setup 与 ZIP 两资产均 `uploaded`；系统 Git `ls-remote` 复核远端 `master` 与标签指向一致。
+- 验证与出包：`scripts\Test.ps1 -Dotnet %TEMP%\wvb-sdk\sdk-tmp\dotnet.exe` Release 构建 **0 警告 0 错误**、.NET **409/409 PASS**（trx total=409/executed=409/passed=409/failed=0）、Python **70/70 PASS**；`scripts\Verify-Source.ps1` PASS；`Publish.ps1` 与 `Build-Installer.ps1` 两道 `Assert-CleanPayload` 均 PASS（1,994 files）。
+- 产物（PC = 服务端拼装 = 公网全量下载，三方一致）：ZIP **92,273,836** 字节 / `0d2b3312d5f9f3bea0ade42673ab96ef08fe060a4ce330328c52caa7b8787b78`；Setup **67,181,877** 字节 / `2c6c5435e7785b5bac523179839e6de3b5e77e3a0b70aab393103d2bbaedefe9`；包内 `WeChatVoiceBridge.exe` ProductVersion `1.10.5+a80ed7f20ef71df6ececa1e415131e453cea004c`、FileVersion `1.10.5.0`；Setup FileVersion/ProductVersion `1.10.5`。
+- 上传与落盘：16 路分块 32 块 `ALLDONE`，A1 服务端拼装后大小/SHA-256 与 PC 一致；`sudo install -o ubuntu -g ubuntu -m 644` 装入 `/var/www/aoliao/voice-bridge/`；1.10.4 两包保留未删；分块与临时目录已清理。
+- 清单：`https://iceland.de5.net/voice-bridge/latest.json` **759** 字节 / `9c997a7d41c72893146247aa6aa494d6cd526a6f2b81edaf8dc9c29eb3b4966a`，**严格六字段**（顺序 `version,publishedAt,url,sha256,size,notes`），`version=1.10.5`、`publishedAt=2026-12-28T02:52:46Z`、`size=92273836`、notes 182 字，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.4`（749 字节 / `f328ae1d…8f1d03`，`ubuntu:ubuntu` 644）。
+- 首页：`https://iceland.de5.net/` **36,971** 字节 / `cb718598f1ae4b271ebd1b5923789acb61eda57b61a31c850f944bd113b7f664`，4 处旧版本字样改 1.10.5，3 条链接全指 `V1.10.5`、旧 `1.10.4` 残留 0 处，`caddy:caddy` 644；备份 `index.html.bak-1104`（36,971 字节 / `6274f3d0…b8244e`，`caddy:caddy` 644）。
+- 公网终验：清单 GET 200 / 759 字节 / 六字段 / 整字节哈希一致；分发站 ZIP 与 Setup 公网全量下载哈希一致；首页 200 / 36,971 字节 / 3 条链接全指 `V1.10.5`；GitHub Release API 复核通过且两资产直链全量下载哈希一致；公开 raw README 含徽章 1.10.5、`V1.10.5` 与 4.2.2.13、旧版残留 0 处；脚本输出 `FINAL_PUBLIC_VERIFY_OK`。证据见根目录 `release-1.10.5-report.md`。
+- 本机运行副本：旧宿主 pid 73612 经界面关闭按钮正常退出；robocopy /MIR 将 `artifacts\win-x64-v1.10.5` 原地升级到 `artifacts\win-x64-v1.5.1`，部署后 ProductVersion `1.10.5+a80ed7f…`，`Assert-CleanPayload` PASS（1,994 files）；新宿主 pid 131224 在 Session 1 启动并保持运行，UIA 确认主窗口与「已更新到 v1.10.5」更新说明（已点「知道了」并最小化），`release-notes-seen.json` 为 `1.10.5`；配置回读 `TimeoutSeconds=45`、模型 `s3-pro-free`、1 服务/1 音色/联系人配置 0、试听文本空，`settings.json` 由应用正常关闭回写（9496E77A…C52E25），`fish-keys.dpapi` 哈希 `1F2F7A6A…BF75DA` 未变。
+- 回滚：`latest.json.bak-1.10.4` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1104` → `index.html`（`caddy:caddy` 644）；1.10.4 两包仍在同目录。
+- 发布内容口径：1.10.5 只做合成等待过程可见性改进（阶段/已等待秒数、超时提示带配置秒数、重试状态与等待时间、分段计时日志），**不声称合成速度恢复秒级**；Fish `s3-pro-free` 服务端响应头仍约 21–38 秒，默认模型与接口费用未变。
+- 未验证：完整 WPF 手点巡检、全新机器 Setup 安装/卸载实测；本轮启动确认由 UIA 与进程检查完成。`docs/TASK-MIMO-TTS.md` 保持任务前 `A ` 状态未动。
+
+---
+
 ## 1.10.5 · 发版准备：版本号、更新说明与 README 同步（2026-12-28）
 
 - 触发：Ao 于 2026-12-28 10:29 CST 拍板「就这样发 1.10.5，GitHub 和下载页全同步」，接受 Fish `s3-pro-free` 服务端当前 21–38 秒等待，不再等短句恢复秒级。

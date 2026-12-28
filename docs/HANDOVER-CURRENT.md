@@ -1,10 +1,24 @@
-# 微信语音桥 · 当前交接（2026-12-28，线上 v1.10.4，1.10.5 发版准备中，已适配微信 4.2.1.57 / 4.2.2.13）
+# 微信语音桥 · 当前交接（2026-12-28，线上 v1.10.5，本机运行副本已升级 1.10.5，已适配微信 4.2.1.57 / 4.2.2.13）
 
 > **新模型第一入口是 [PROJECT-BRIEF.md](PROJECT-BRIEF.md)**：自包含的项目总览、环境命令、发布纪律、不可回退的红线、当前任务与准绳。本文是细节交接，逐版本流水见 [WORKLOG.md](WORKLOG.md)，当日执行记录在本机的 `.workbuddy/memory/`（2026-11-12 起不入库）。
 > 旧的 `NEXT-AGENT-HANDOVER-1.4.md` 是 1.4.0 时期的历史快照，`PROJECT-HANDOVER.md` 更早（1.2），都不要当作现状。
 > 用户可见的版本说明在 `src/VoiceBridge.App/ReleaseHistory.cs`。
 
-## 1.10.5 · 发版准备（2026-12-28，待测试/出包/发布，当前状态）
+## 1.10.5 · 发版回执（2026-12-28，已上线，当前状态）
+
+- **续跑点**：1.10.5 已发版闭环，无半截活；下一项新需求从干净 `master` 起步（`docs/TASK-MIMO-TTS.md` 仍为任务前 `A ` 状态，未纳入任何提交）。发布提交 **`a80ed7f20ef71df6ececa1e415131e453cea004c`**；附注标签 **`v1.10.5`**（对象 `b0bbd2103cd21c9cf0683d0565f521eb1c35c3ff`）；[GitHub Release](https://github.com/Nefertarigazer/WeChat-Voice-Bridge/releases/tag/v1.10.5) id **`500273779`**「微信语音桥 1.10.5」，非草稿、非预发布，两资产均 `uploaded`；系统 Git `ls-remote` 复核远端一致。
+- 产物（PC = 服务端拼装 = 公网全量下载，三方一致）：ZIP **92,273,836** 字节 / `0d2b3312d5f9f3bea0ade42673ab96ef08fe060a4ce330328c52caa7b8787b78`；Setup **67,181,877** 字节 / `2c6c5435e7785b5bac523179839e6de3b5e77e3a0b70aab393103d2bbaedefe9`；包内 exe `1.10.5+a80ed7f…` / FileVersion `1.10.5.0`；Setup `1.10.5`；16 路分块 32 块 `ALLDONE`，装入 `/var/www/aoliao/voice-bridge/` `ubuntu:ubuntu` 644，1.10.4 两包保留。
+- 清单与首页：新 `latest.json` **759** 字节 / `9c997a7d41c72893146247aa6aa494d6cd526a6f2b81edaf8dc9c29eb3b4966a`，**严格六字段**（`version,publishedAt,url,sha256,size,notes`），`publishedAt=2026-12-28T02:52:46Z`，`size=92273836`，**未加 `wechatSupport`**；备份 `latest.json.bak-1.10.4`（749 字节 / `f328ae1d…8f1d03`）。首页 36,971 字节 / `cb718598…b7f664`，3 条链接全指 `V1.10.5`、`1.10.4` 残留 0 处（`caddy:caddy` 644）；备份 `index.html.bak-1104`（`6274f3d0…b8244e`）。公网终验：清单 200/六字段/整字节哈希、分发站与 GitHub 资产直链双包全量下载哈希、首页 200、Release API 与 README raw 复核全部通过（`FINAL_PUBLIC_VERIFY_OK`）。证据见 `release-1.10.5-report.md`。
+- 内容口径：1.10.5 只做合成等待过程可见性改进（阶段与已等待秒数实时提示、超时提示带配置秒数、重试状态与等待时间、分段计时日志），**不声称服务端速度恢复秒级**；Fish `s3-pro-free` 响应头约 21–38 秒，默认模型与接口费用未变；微信支持范围 4.1.11–4.2.2.13。代码修复提交 `d1a5718`，上轮实测短句 29.1 秒完成、252 字 45.0 秒超时提示带配置秒数。
+- 本机运行副本：已从 `artifacts\win-x64-v1.5.1` 旧 1.10.4+d1a5718 原地升级到 `artifacts\win-x64-v1.10.5`（robocopy /MIR），部署后 Clean-payload PASS（1,994 files），exe `1.10.5+a80ed7f…`；新宿主 pid `131224` 在 Session 1 运行、窗口最小化，UIA 确认「已更新到 v1.10.5」说明；配置 `TimeoutSeconds=45`、模型 `s3-pro-free`、1 服务/1 音色、试听文本空；`fish-keys.dpapi` 哈希未变（`settings.json` 被应用正常关闭回写，哈希 9496E77A…）。
+- 回滚：`latest.json.bak-1.10.4` → `latest.json`（`ubuntu:ubuntu` 644）、`index.html.bak-1104` → `index.html`（`caddy:caddy` 644）；1.10.4 两包仍在同目录。
+- 未验证：完整 WPF 手点巡检、全新机器 Setup 安装/卸载；本轮本机升级走 payload 原地更新并由 UIA/进程确认运行。
+
+---
+
+## 1.10.5 · 发版准备（2026-12-28，历史记录；已完成并发布，见顶部回执）
+
+> 状态更新：本节为发版前准备记录；最终发布结果见顶部 1.10.5 发版回执。
 
 - **续跑点**：Ao 已拍板「就这样发 1.10.5，GitHub 和下载页全同步」（2026-12-28 10:29 CST），接受 Fish 服务端当前等待。本提交已把版本号升到 **1.10.5**、在 `ReleaseHistory.cs` 新增 1.10.5 更新说明、README 徽章与两条直链改 `1.10.5`/`V1.10.5`；下一步跑全量测试与源码检查，打包 ZIP/Setup，上传 A1、更新首页与 `latest.json`（严格六字段），推送 master 与标签 `v1.10.5`，创建 GitHub Release 并公网复核，最后把本机运行副本升级到 1.10.5 正式构建并写发版回执与 `release-1.10.5-report.md`。
 - **发布内容口径**：1.10.5 只包含合成等待过程的可见性改进（阶段与已等待秒数实时提示、超时提示带配置秒数、重试状态与等待时间、分段计时日志）；**不声称合成速度恢复秒级**，Fish `s3-pro-free` 服务端当前仍需约 21–38 秒才返回响应头，默认模型与接口费用未变。代码修复提交为 `d1a5718`（已在本机 1.10.4 副本实测，短句约 29 秒完成、进度持续刷新、252 字在 45.0 秒超时并显示配置秒数，`app.log` 无 Key/正文）。
